@@ -16,6 +16,7 @@ import {
   triggerSync,
   stopSync,
 } from '../controllers/huiyanSyncController';
+import { getAnalytics } from '../controllers/huiyanAnalyticsController';
 
 const router = express.Router();
 
@@ -32,5 +33,6 @@ router.get('/sync', getSyncState);
 router.put('/sync/config', updateSyncConfig);
 router.post('/sync/run', triggerSync);
 router.post('/sync/stop', stopSync);
+router.get('/analytics', getAnalytics);
 
 export default router;

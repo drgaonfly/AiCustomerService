@@ -204,6 +204,8 @@ interface RunStats {
   page: number;
   totalPages: number;
   saved: number;
+  created: number;
+  updated: number;
   removed: number;
   skipped: number;
   batches: number;
@@ -245,6 +247,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
   let page = 1;
   let totalPages = 0;
   let saved = 0;
+  let created = 0;
+  let updated = 0;
   let removed = 0;
   let skipped = 0;
   let batches = 0;
@@ -255,6 +259,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     page,
     totalPages,
     saved,
+    created,
+    updated,
     removed,
     skipped,
     batches,
@@ -307,7 +313,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           .map((it) => buildHuiyanAlbumDoc(it, runId, now, tag))
           .filter(Boolean) as any[];
         if (docs.length) {
-          await HuiyanAlbum.bulkWrite(
+          const bulkResult: any = await HuiyanAlbum.bulkWrite(
             docs.map((doc) => ({
               updateOne: {
                 filter: { albumId: doc.albumId },
@@ -320,6 +326,13 @@ async function executeSync(runId: string, cfg: SyncConfig) {
             })),
             { ordered: false },
           );
+          const batchCreated = Number(bulkResult?.upsertedCount) || 0;
+          const matched = Number(bulkResult?.matchedCount);
+          const batchUpdated = Number.isFinite(matched)
+            ? matched
+            : Math.max(0, docs.length - batchCreated);
+          created += batchCreated;
+          updated += batchUpdated;
           saved += docs.length;
         }
 
@@ -333,6 +346,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           page,
           totalPages,
           saved,
+          created,
+          updated,
           skipped,
           batches,
           lastBatchAt: now,
@@ -388,6 +403,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       page,
       totalPages: totalPages || page,
       saved,
+      created,
+      updated,
       removed,
       skipped,
       batches,
@@ -397,7 +414,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       stopRequested: false,
     });
     console.log(
-      `[huiyan-sync] run=${runId} 同步完成，共 ${current} 条，保存 ${saved} 条，清理 ${removed} 条`,
+      `[huiyan-sync] run=${runId} 同步完成，共 ${current} 条，保存 ${saved} 条（新增 ${created}，更新 ${updated}），清理 ${removed} 条`,
     );
   } catch (err: any) {
     const finishedAt = new Date();
@@ -409,6 +426,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       page,
       totalPages,
       saved,
+      created,
+      updated,
       removed,
       skipped,
       batches,
@@ -445,6 +464,8 @@ export async function startSyncRun(
         page: 1,
         totalPages: 0,
         saved: 0,
+        created: 0,
+        updated: 0,
         removed: 0,
         skipped: 0,
         batches: 0,
@@ -487,6 +508,15 @@ export function runView(run: any) {
   const total = Number(run?.total) || 0;
   const current = Number(run?.current) || 0;
   const status = (run?.status || 'running') as HuiyanSyncStatus;
+  const saved = Number(run?.saved) || 0;
+  const created =
+    run?.created !== undefined && run?.created !== null
+      ? Number(run.created) || 0
+      : 0;
+  const updated =
+    run?.updated !== undefined && run?.updated !== null
+      ? Number(run.updated) || 0
+      : Math.max(0, saved - created);
 
   let percent = 0;
   if (status === 'success') percent = 100;
@@ -519,7 +549,9 @@ export function runView(run: any) {
     total,
     page: Number(run?.page) || 0,
     totalPages: Number(run?.totalPages) || 0,
-    saved: Number(run?.saved) || 0,
+    saved,
+    created,
+    updated,
     removed: Number(run?.removed) || 0,
     skipped: Number(run?.skipped) || 0,
     batches: Number(run?.batches) || 0,

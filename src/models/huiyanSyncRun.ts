@@ -11,6 +11,8 @@ export interface IHuiyanSyncRun extends Document {
   page: number;
   totalPages: number;
   saved: number;
+  created: number;
+  updated: number;
   removed: number;
   skipped: number;
   batches: number;
@@ -42,6 +44,8 @@ const huiyanSyncRunSchema = new Schema<IHuiyanSyncRun>(
     page: { type: Number, default: 1 },
     totalPages: { type: Number, default: 0 },
     saved: { type: Number, default: 0 },
+    created: { type: Number, default: 0 },
+    updated: { type: Number, default: 0 },
     removed: { type: Number, default: 0 },
     skipped: { type: Number, default: 0 },
     batches: { type: Number, default: 0 },

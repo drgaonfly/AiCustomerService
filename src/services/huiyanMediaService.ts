@@ -238,12 +238,15 @@ export interface HuiyanLocalMedia {
   videos: string[];
 }
 
+export type HuiyanMediaProgress = () => void;
+
 async function cacheMediaList(
   list: any,
   albumId: string,
   province: unknown,
   dir: string,
   kind: 'img' | 'vid',
+  onProgress?: HuiyanMediaProgress,
 ): Promise<{ urls: string[]; files: Set<string> }> {
   const media = Array.isArray(list) ? list : [];
   const urls: string[] = new Array(media.length).fill('');
@@ -273,6 +276,8 @@ async function cacheMediaList(
           err?.message || err,
           sourceUrl.slice(0, 100),
         );
+      } finally {
+        onProgress?.();
       }
     }),
   );
@@ -301,6 +306,7 @@ export async function cacheHuiyanAlbumMedia(
   rawItem: any,
   albumId: string,
   province?: unknown,
+  onProgress?: HuiyanMediaProgress,
 ): Promise<HuiyanLocalMedia> {
   if (!albumId) return { images: [], videos: [] };
   const dir = albumDir(province, albumId);
@@ -313,8 +319,8 @@ export async function cacheHuiyanAlbumMedia(
   }
 
   const [images, videos] = await Promise.all([
-    cacheMediaList(rawItem?.images, albumId, province, dir, 'img'),
-    cacheMediaList(rawItem?.videos, albumId, province, dir, 'vid'),
+    cacheMediaList(rawItem?.images, albumId, province, dir, 'img', onProgress),
+    cacheMediaList(rawItem?.videos, albumId, province, dir, 'vid', onProgress),
   ]);
   const keep = new Set<string>([...images.files, ...videos.files]);
   await pruneAlbumDir(dir, keep);

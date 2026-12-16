@@ -22,6 +22,8 @@ const debug = createDebug('service:huiyan-sync');
 const MAX_SYNC_PAGES = 500;
 const MIN_SYNC_INTERVAL_MS = 3000;
 const MAX_SYNC_INTERVAL_MS = 60_000;
+const SYNC_LEASE_MS = 5 * 60 * 1000;
+const LEASE_RENEW_INTERVAL_MS = 15_000;
 
 export interface SyncConfig {
   enabled: boolean;
@@ -145,21 +147,39 @@ async function updateRunSafe(runId: string, patch: any) {
   }
 }
 
+function leasePatch(now = new Date()) {
+  return {
+    lastBatchAt: now,
+    leaseExpiresAt: new Date(now.getTime() + SYNC_LEASE_MS),
+  };
+}
+
+function createLeaseRenewer(runId: string) {
+  let lastRenewAt = 0;
+  let inFlight = false;
+  return () => {
+    const now = Date.now();
+    if (inFlight || now - lastRenewAt < LEASE_RENEW_INTERVAL_MS) return;
+    lastRenewAt = now;
+    inFlight = true;
+    updateRunSafe(runId, leasePatch()).finally(() => {
+      inFlight = false;
+    });
+  };
+}
+
 export async function cleanupStaleSyncRuns() {
-  const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+  const now = new Date();
   await HuiyanSyncRun.updateMany(
     {
       status: 'running',
-      $or: [
-        { lastBatchAt: { $lt: staleBefore } },
-        { lastBatchAt: { $exists: false }, startedAt: { $lt: staleBefore } },
-      ],
+      leaseExpiresAt: { $lt: now },
     },
     {
       $set: {
         status: 'failed',
         error: '任务超时中断',
-        finishedAt: new Date(),
+        finishedAt: now,
         stopRequested: false,
       },
     },
@@ -241,6 +261,7 @@ function priceTagLabel(tag: number) {
 
 async function executeSync(runId: string, cfg: SyncConfig) {
   const startedMs = Date.now();
+  const renewLease = createLeaseRenewer(runId);
   const selectedTags = cfg.priceTags?.length ? cfg.priceTags : [2];
   const intervalMs = Math.max(
     MIN_SYNC_INTERVAL_MS,
@@ -317,23 +338,17 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           .map((it) => buildHuiyanAlbumDoc(it, runId, now, tag))
           .filter(Boolean) as any[];
         if (docs.length) {
-          // 下载媒体可能超过 5 分钟，期间定时刷新 lastBatchAt 防止被清理逻辑误判超时
-          const heartbeat = setInterval(() => {
-            updateRunSafe(runId, { lastBatchAt: new Date() });
-          }, 30_000);
-          try {
-            await Promise.all(
-              docs.map(async (doc) => {
-                doc.localMedia = await cacheHuiyanAlbumMedia(
-                  doc.raw,
-                  doc.albumId,
-                  doc.province,
-                );
-              }),
-            );
-          } finally {
-            clearInterval(heartbeat);
-          }
+          await updateRunSafe(runId, leasePatch());
+          await Promise.all(
+            docs.map(async (doc) => {
+              doc.localMedia = await cacheHuiyanAlbumMedia(
+                doc.raw,
+                doc.albumId,
+                doc.province,
+                renewLease,
+              );
+            }),
+          );
           const bulkResult: any = await HuiyanAlbum.bulkWrite(
             docs.map((doc) => ({
               updateOne: {
@@ -371,7 +386,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           updated,
           skipped,
           batches,
-          lastBatchAt: now,
+          ...leasePatch(),
           ...(estimatedEndAt ? { estimatedEndAt } : {}),
         });
         console.log(
@@ -491,6 +506,7 @@ export async function startSyncRun(
     }
 
     const cfg = await getSyncSetting();
+    const now = new Date();
     let run: any;
     try {
       run = await HuiyanSyncRun.create({
@@ -506,8 +522,8 @@ export async function startSyncRun(
         removed: 0,
         skipped: 0,
         batches: 0,
-        startedAt: new Date(),
-        lastBatchAt: new Date(),
+        startedAt: now,
+        ...leasePatch(now),
         stopRequested: false,
         ...(scheduleDate ? { scheduleDate } : {}),
       });

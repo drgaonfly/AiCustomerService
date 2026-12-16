@@ -19,6 +19,7 @@ export interface IHuiyanSyncRun extends Document {
   startedAt: Date;
   finishedAt?: Date;
   lastBatchAt?: Date;
+  leaseExpiresAt?: Date;
   estimatedEndAt?: Date;
   durationMs?: number;
   error?: string;
@@ -52,6 +53,7 @@ const huiyanSyncRunSchema = new Schema<IHuiyanSyncRun>(
     startedAt: { type: Date, default: Date.now, index: true },
     finishedAt: { type: Date },
     lastBatchAt: { type: Date },
+    leaseExpiresAt: { type: Date },
     estimatedEndAt: { type: Date },
     durationMs: { type: Number },
     error: { type: String },

@@ -14,6 +14,7 @@ import {
   getSyncState,
   updateSyncConfig,
   stopSync,
+  deleteSyncRun,
 } from '../controllers/huiyanSyncController';
 import { getAnalytics } from '../controllers/huiyanAnalyticsController';
 
@@ -31,6 +32,7 @@ router.get('/messages', listChatMessages);
 router.get('/sync', getSyncState);
 router.put('/sync/config', updateSyncConfig);
 router.post('/sync/stop', stopSync);
+router.delete('/sync/runs/:id', deleteSyncRun);
 router.get('/analytics', getAnalytics);
 
 export default router;

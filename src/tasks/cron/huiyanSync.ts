@@ -47,7 +47,7 @@ export async function checkHuiyanSyncSchedule() {
     cfg.enabled,
   );
   if (!cfg.enabled) return;
-  if (bj.hhmm !== cfg.dailyTime) return;
+  if (bj.hhmm < cfg.dailyTime) return;
 
   if (await HuiyanSyncRun.exists({ status: 'running' })) return;
   const already = await HuiyanSyncRun.exists({

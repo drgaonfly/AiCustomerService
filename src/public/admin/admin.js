@@ -426,7 +426,10 @@ function renderSyncRuns(history) {
           </div>
           <div class="run-sub">${esc(subParts.join(" · "))}${r.error ? ` · ${esc(r.error)}` : ""}</div>
         </div>
-        <div class="run-right">${esc(pct)}</div>
+        <div class="run-right">
+          <span>${esc(pct)}</span>
+          <button type="button" class="danger run-del" data-action="delete-run" data-id="${esc(r.id)}" ${r.status === "running" ? 'disabled title="运行中的任务需先停止"' : ""}>删除</button>
+        </div>
       </div>`;
     })
     .join("");
@@ -612,6 +615,24 @@ async function stopSyncTask() {
   }
 }
 
+async function deleteSyncRun(id, btn) {
+  if (!id) return;
+  if (!confirm("确定删除这条任务记录吗？")) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/admin/ai/sync/runs/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "删除失败");
+    toast(payload.message || "任务记录已删除");
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "删除失败");
+    btn.disabled = false;
+  }
+}
+
 $("save").addEventListener("click", saveConfig);
 $("toggleKey").addEventListener("click", () => {
   const input = $("apiKey");
@@ -674,6 +695,11 @@ $("refreshModels").addEventListener("click", fetchModels);
 $("refreshSync").addEventListener("click", loadSync);
 $("saveSync").addEventListener("click", saveSyncSetting);
 $("stopSync").addEventListener("click", stopSyncTask);
+$("syncRuns").addEventListener("click", (e) => {
+  const btn = e.target.closest('button[data-action="delete-run"]');
+  if (!btn || btn.disabled) return;
+  deleteSyncRun(btn.dataset.id || "", btn);
+});
 ["syncEnabled", "syncDailyTime", "syncBatchSize", "syncIntervalSec"].forEach((id) => {
   $(id).addEventListener("input", () => { syncDirty = true; });
   $(id).addEventListener("change", () => { syncDirty = true; });

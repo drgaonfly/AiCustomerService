@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { isValidObjectId } from 'mongoose';
 import HuiyanSyncRun from '../models/huiyanSyncRun';
 import { parsePriceTags } from '../models/huiyanSyncSetting';
 import {
@@ -112,6 +113,44 @@ export async function stopSync(_req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `停止同步任务失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function deleteSyncRun(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!isValidObjectId(id)) {
+      res.status(400).json({
+        success: false,
+        message: '任务记录 ID 无效',
+      });
+      return;
+    }
+    const run: any = await HuiyanSyncRun.findById(id).select('status').lean();
+    if (!run) {
+      res.status(404).json({
+        success: false,
+        message: '任务记录不存在',
+      });
+      return;
+    }
+    if (run.status === 'running') {
+      res.status(400).json({
+        success: false,
+        message: '运行中的任务不能删除，请先停止任务',
+      });
+      return;
+    }
+    await HuiyanSyncRun.deleteOne({ _id: id });
+    res.json({
+      success: true,
+      message: '任务记录已删除',
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `删除任务记录失败：${err?.message || err}`,
     });
   }
 }

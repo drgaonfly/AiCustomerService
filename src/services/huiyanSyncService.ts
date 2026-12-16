@@ -12,6 +12,10 @@ import {
   normalizeAlbumQuery,
 } from './huiyanApiService';
 import { buildHuiyanAlbumDoc, matchesPriceTag } from './huiyanAlbumService';
+import {
+  cacheHuiyanAlbumMedia,
+  removeHuiyanAlbumMediaDirs,
+} from './huiyanMediaService';
 
 const debug = createDebug('service:huiyan-sync');
 
@@ -313,6 +317,22 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           .map((it) => buildHuiyanAlbumDoc(it, runId, now, tag))
           .filter(Boolean) as any[];
         if (docs.length) {
+          // 下载媒体可能超过 5 分钟，期间定时刷新 lastBatchAt 防止被清理逻辑误判超时
+          const heartbeat = setInterval(() => {
+            updateRunSafe(runId, { lastBatchAt: new Date() });
+          }, 30_000);
+          try {
+            await Promise.all(
+              docs.map(async (doc) => {
+                doc.localMedia = await cacheHuiyanAlbumMedia(
+                  doc.raw,
+                  doc.albumId,
+                );
+              }),
+            );
+          } finally {
+            clearInterval(heartbeat);
+          }
           const bulkResult: any = await HuiyanAlbum.bulkWrite(
             docs.map((doc) => ({
               updateOne: {
@@ -388,10 +408,21 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     }
 
     if (saved > 0) {
-      const del = await HuiyanAlbum.deleteMany({
+      const stale = await HuiyanAlbum.find({
         lastSyncRunId: { $ne: runId },
-      });
-      removed = del.deletedCount || 0;
+      })
+        .select('albumId')
+        .lean();
+      const staleIds = stale
+        .map((d: any) => String(d.albumId || ''))
+        .filter(Boolean);
+      if (staleIds.length) {
+        const del = await HuiyanAlbum.deleteMany({
+          albumId: { $in: staleIds },
+        });
+        removed = del.deletedCount || 0;
+        await removeHuiyanAlbumMediaDirs(staleIds);
+      }
     }
 
     const finishedAt = new Date();

@@ -1,3 +1,4 @@
+import path from 'path';
 import express from 'express';
 import {
   getOssCredentials,
@@ -10,6 +11,19 @@ import { customerProtect } from '../middlewares/authMiddleware';
 import { generateSignedUrl } from '../utils/generateSignedUrl';
 
 const router = express.Router();
+
+// 同步缓存的汇言图片/视频：tmp/goods_{id}/，通过 /api/upload/goods_{id}/... 访问
+const goodsMediaStatic = express.static(path.join(process.cwd(), 'tmp'), {
+  fallthrough: true,
+  maxAge: '7d',
+});
+router.use((req, res, next) => {
+  if (/^\/goods_[A-Za-z0-9_-]+\//.test(req.path)) {
+    goodsMediaStatic(req, res, next);
+    return;
+  }
+  next();
+});
 
 if (process.env.FILE_STORAGE === 'aliyun') {
   router.post('/frontend', customerProtect, handleFileUpload, uploadFileToOSS);

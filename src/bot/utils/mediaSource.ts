@@ -2,6 +2,10 @@ import fetch from 'node-fetch';
 import https from 'https';
 import { InputFile } from 'grammy';
 import createDebug from 'debug';
+import {
+  checkHuiyanLocalMediaFile,
+  isHuiyanLocalMediaUrl,
+} from '../../services/huiyanMediaService';
 
 const debug = createDebug('bot:media');
 
@@ -28,7 +32,22 @@ const EXT_BY_TYPE: Record<string, string> = {
 
 // Telegram 拉取图床直链经常失败（WEBPAGE_CURL_FAILED / failed to get HTTP URL content），
 // 统一服务端下载后上传文件；下载失败重试后仍失败则放弃该条，不再退回直链。
-export async function mediaSource(url: string): Promise<InputFile | null> {
+export async function mediaSource(
+  url: string,
+  fallbackUrl?: string,
+): Promise<InputFile | null> {
+  if (isHuiyanLocalMediaUrl(url)) {
+    const localPath = await checkHuiyanLocalMediaFile(url);
+    if (localPath) {
+      return new InputFile(localPath);
+    }
+    if (fallbackUrl && /^https?:\/\//i.test(fallbackUrl)) {
+      url = fallbackUrl;
+    } else {
+      debug('本地媒体文件不存在: %s', url);
+      return null;
+    }
+  }
   let origin = '';
   try {
     origin = new URL(url).origin;

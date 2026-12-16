@@ -2,6 +2,7 @@ import HuiyanAlbum, {
   normalizeServiceTags,
   toAlbumSortTime,
 } from '../models/huiyanAlbum';
+import { withHuiyanLocalMedia } from './huiyanMediaService';
 
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -71,7 +72,9 @@ export async function findDaQuanAlbumsForAi(scope: {
   const docs = await HuiyanAlbum.find(filter)
     .sort({ sortTime: -1, _id: -1 })
     .lean();
-  return docs.map((d: any) => d.raw).filter(Boolean);
+  return docs
+    .map((d: any) => withHuiyanLocalMedia(d.raw, d.localMedia))
+    .filter(Boolean);
 }
 
 export async function queryMiniAppAlbums(input: any): Promise<{
@@ -120,7 +123,9 @@ export async function queryMiniAppAlbums(input: any): Promise<{
     .limit(size)
     .lean();
   return {
-    items: docs.map((d: any) => d.raw).filter(Boolean),
+    items: docs
+      .map((d: any) => withHuiyanLocalMedia(d.raw, d.localMedia))
+      .filter(Boolean),
     total,
     pages,
   };

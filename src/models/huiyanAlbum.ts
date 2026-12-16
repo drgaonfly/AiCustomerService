@@ -12,6 +12,10 @@ export interface IHuiyanAlbum extends Document {
   updateTime?: string;
   sortTime: Date;
   raw: any;
+  localMedia?: {
+    images: string[];
+    videos: string[];
+  };
   firstSeenAt: Date;
   lastSeenAt: Date;
   syncedAt: Date;
@@ -31,6 +35,10 @@ const huiyanAlbumSchema = new Schema<IHuiyanAlbum>(
     updateTime: { type: String },
     sortTime: { type: Date, default: () => new Date(0), index: true },
     raw: { type: Schema.Types.Mixed, required: true },
+    localMedia: {
+      images: { type: [String], default: [] },
+      videos: { type: [String], default: [] },
+    },
     firstSeenAt: { type: Date, default: Date.now },
     lastSeenAt: { type: Date, default: Date.now },
     syncedAt: { type: Date, default: Date.now },

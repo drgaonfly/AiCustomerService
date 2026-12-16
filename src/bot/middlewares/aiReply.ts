@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { MyContext } from '../types';
 import { AiEntryQuery, chatWithAi, isAiEnabled } from '../services/aiService';
 import { mediaSource } from '../utils/mediaSource';
+import { isHuiyanLocalMediaUrl } from '../../services/huiyanMediaService';
 
 const debug = createDebug('bot:ai');
 
@@ -137,11 +138,24 @@ function waitingPhrase(): string {
   return WAITING_PHRASES[Math.floor(Math.random() * WAITING_PHRASES.length)];
 }
 
-function collectUrls(list: any): string[] {
-  const urls = (Array.isArray(list) ? list : [])
-    .map((m: any) => (m && typeof m.url === 'string' ? m.url : ''))
-    .filter((url: string) => /^https?:\/\//.test(url));
-  return Array.from(new Set(urls));
+function collectMedia(list: any): { url: string; sourceUrl?: string }[] {
+  const seen = new Set<string>();
+  const result: { url: string; sourceUrl?: string }[] = [];
+  for (const m of Array.isArray(list) ? list : []) {
+    const url = m && typeof m.url === 'string' ? m.url : '';
+    if (!/^https?:\/\//.test(url) && !isHuiyanLocalMediaUrl(url)) {
+      continue;
+    }
+    const sourceUrl =
+      m && typeof m.sourceUrl === 'string' && /^https?:\/\//.test(m.sourceUrl)
+        ? m.sourceUrl
+        : '';
+    const key = sourceUrl || url;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ url, ...(sourceUrl ? { sourceUrl } : {}) });
+  }
+  return result;
 }
 
 async function mapLimit<T, R>(
@@ -166,11 +180,19 @@ async function mapLimit<T, R>(
 
 async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
   const caption = albumCaption(it);
-  const images = collectUrls(it.images);
-  const videos = collectUrls(it.videos);
+  const images = collectMedia(it.images);
+  const videos = collectMedia(it.videos);
   const allMedia = [
-    ...images.map((url) => ({ type: 'photo' as const, url })),
-    ...videos.map((url) => ({ type: 'video' as const, url })),
+    ...images.map((m) => ({
+      type: 'photo' as const,
+      url: m.url,
+      sourceUrl: m.sourceUrl,
+    })),
+    ...videos.map((m) => ({
+      type: 'video' as const,
+      url: m.url,
+      sourceUrl: m.sourceUrl,
+    })),
   ];
   if (!allMedia.length) {
     await ctx.reply(caption, { parse_mode: 'HTML' } as any);
@@ -223,7 +245,7 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
     const chunk = allMedia.slice(start, start + CHUNK_SIZE);
     const downloaded = await mapLimit(chunk, 1, async (m) => ({
       m,
-      src: await mediaSource(m.url),
+      src: await mediaSource(m.url, m.sourceUrl),
     }));
 
     const good: any[] = [];

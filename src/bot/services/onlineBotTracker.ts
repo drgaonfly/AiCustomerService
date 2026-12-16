@@ -38,3 +38,7 @@ export function pruneTracker(): void {
     if (now - entry.lastSeenAt > ACTIVE_TTL_MS * 6) entries.delete(token);
   }
 }
+
+export function removeBot(token: string): void {
+  if (token) entries.delete(token);
+}

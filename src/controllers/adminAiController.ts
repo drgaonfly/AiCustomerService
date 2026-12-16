@@ -1,11 +1,19 @@
 import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { Bot as GrammyBot } from 'grammy';
 import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
 import Bot from '../models/bot';
-import { getBotPresence, pruneTracker } from '../bot/services/onlineBotTracker';
+import {
+  getBotPresence,
+  pruneTracker,
+  removeBot,
+} from '../bot/services/onlineBotTracker';
 import { AI_PROVIDERS, normalizeProvider } from '../services/aiProviders';
+import { setupBot } from '../bot/botSetup';
+import { setWebhook } from './botController';
+import { clearBotCache } from './botWebhookController';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -247,46 +255,238 @@ export async function listChatMessages(req: Request, res: Response) {
   });
 }
 
+function maskToken(token: string): string {
+  const v = String(token || '').trim();
+  if (!v) return '';
+  const tail = v.slice(-4);
+  const colon = v.indexOf(':');
+  if (colon > 0) return `${v.slice(0, colon)}:****${tail}`;
+  return `****${tail}`;
+}
+
+function botView(b: any) {
+  const enabled = b.isOnline !== false;
+  const presence = getBotPresence(b.token || '');
+  return {
+    id: String(b._id),
+    telegramId: b.id || null,
+    botName: b.botName || '',
+    userName: b.userName || '',
+    remark: b.remark || '',
+    tokenMasked: maskToken(b.token || ''),
+    isCreatedByAdmin: Boolean(b.isCreatedByAdmin),
+    enabled,
+    online: enabled,
+    mode: presence.mode,
+    active: enabled && presence.online,
+    lastSeenAt: presence.lastSeenAt
+      ? new Date(presence.lastSeenAt).toISOString()
+      : null,
+    createdAt: b.createdAt || null,
+  };
+}
+
 export async function listOnlineBots(_req: Request, res: Response) {
   pruneTracker();
-  const bots = await Bot.find({ isOnline: true })
-    .select('token botName userName id remark isCreatedByAdmin createdAt')
+  const bots = await Bot.find({})
+    .select(
+      'token botName userName id remark isOnline isCreatedByAdmin createdAt',
+    )
     .lean();
 
   const list = bots
-    .map((b: any) => {
-      const presence = getBotPresence(b.token || '');
-      return {
-        id: String(b._id),
-        telegramId: b.id || null,
-        botName: b.botName || '',
-        userName: b.userName || '',
-        remark: b.remark || '',
-        isCreatedByAdmin: Boolean(b.isCreatedByAdmin),
-        mode: presence.mode,
-        online: true,
-        active: presence.online,
-        lastSeenAt: presence.lastSeenAt
-          ? new Date(presence.lastSeenAt).toISOString()
-          : null,
-        createdAt: b.createdAt || null,
-      };
-    })
+    .map((b: any) => botView(b))
     .sort((a, b) => {
       if (a.active !== b.active) return a.active ? -1 : 1;
-      return (
-        (b.lastSeenAt ? Date.parse(b.lastSeenAt) : 0) -
-        (a.lastSeenAt ? Date.parse(a.lastSeenAt) : 0)
-      );
+      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+      const aTime = a.lastSeenAt
+        ? Date.parse(a.lastSeenAt)
+        : new Date(a.createdAt || 0).getTime();
+      const bTime = b.lastSeenAt
+        ? Date.parse(b.lastSeenAt)
+        : new Date(b.createdAt || 0).getTime();
+      return bTime - aTime;
     });
 
+  const enabledCount = list.filter((b) => b.enabled).length;
   res.json({
     success: true,
     data: {
       total: list.length,
-      onlineCount: list.length,
+      enabledCount,
+      onlineCount: enabledCount,
       activeCount: list.filter((b) => b.active).length,
       bots: list,
     },
   });
+}
+
+export async function createAdminBot(req: Request, res: Response) {
+  try {
+    const token = String(req.body?.token ?? '').trim();
+    const userName = String(req.body?.userName ?? '').trim();
+    if (!token) {
+      res.status(400).json({ success: false, message: '请输入 Bot Token' });
+      return;
+    }
+    if (!userName) {
+      res.status(400).json({ success: false, message: '请输入电报用户名' });
+      return;
+    }
+
+    const exists = await Bot.findOne({
+      $or: [{ token }, { userName }],
+    }).lean();
+    if (exists) {
+      res.status(400).json({
+        success: false,
+        message:
+          String((exists as any).token) === token
+            ? '该 Bot Token 已存在'
+            : '该电报用户名已被其他机器人使用',
+      });
+      return;
+    }
+
+    let me: any = null;
+    try {
+      const probe = new GrammyBot(token, {
+        client: { timeoutSeconds: 15 },
+      });
+      me = await probe.api.getMe();
+    } catch (err: any) {
+      res.status(400).json({
+        success: false,
+        message: `Token 无效或无法连接 Telegram：${err?.message || err}`,
+      });
+      return;
+    }
+
+    const bot = new Bot({
+      token,
+      id: me?.id ? String(me.id) : undefined,
+      userName,
+      botName: me?.first_name || userName.replace(/^@+/, '') || userName,
+      message: '找老师',
+      isOnline: true,
+      isCreatedByAdmin: false,
+      type: 'custom',
+      botUsers: [],
+      groups: [],
+    });
+
+    try {
+      await bot.save();
+    } catch (err: any) {
+      res.status(400).json({
+        success: false,
+        message: `保存机器人失败：${err?.message || err}`,
+      });
+      return;
+    }
+
+    try {
+      await setWebhook(bot);
+    } catch (err: any) {
+      await Bot.deleteOne({ _id: bot._id }).catch(() => {});
+      res.status(400).json({
+        success: false,
+        message: `设置 Webhook 失败：${
+          err?.description || err?.message || err
+        }`,
+      });
+      return;
+    }
+
+    const fresh: any = await Bot.findById(bot._id).lean();
+    res.status(201).json({
+      success: true,
+      message: '机器人已创建并上线',
+      data: botView(fresh),
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `创建机器人失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function restartAdminBot(req: Request, res: Response) {
+  try {
+    const bot = await Bot.findById(req.params.id);
+    if (!bot) {
+      res.status(404).json({ success: false, message: '机器人不存在' });
+      return;
+    }
+    const prevOnline = bot.isOnline;
+    bot.isOnline = true;
+    await bot.save();
+    clearBotCache(String(bot._id));
+    try {
+      await setWebhook(bot);
+    } catch (err: any) {
+      bot.isOnline = prevOnline;
+      await bot.save().catch(() => {});
+      res.status(400).json({
+        success: false,
+        message: `重启失败：${err?.description || err?.message || err}`,
+      });
+      return;
+    }
+    res.json({ success: true, message: '机器人已重启' });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `重启失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function stopAdminBot(req: Request, res: Response) {
+  try {
+    const bot = await Bot.findById(req.params.id);
+    if (!bot) {
+      res.status(404).json({ success: false, message: '机器人不存在' });
+      return;
+    }
+    bot.isOnline = false;
+    await bot.save();
+    clearBotCache(String(bot._id));
+    removeBot(bot.token);
+    try {
+      await setupBot(bot.token).api.deleteWebhook();
+    } catch {
+      // 停用本地已生效，删除远端 webhook 失败不影响
+    }
+    res.json({ success: true, message: '机器人已停用' });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `停用失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function deleteAdminBot(req: Request, res: Response) {
+  try {
+    const bot = await Bot.findByIdAndDelete(req.params.id);
+    if (!bot) {
+      res.status(404).json({ success: false, message: '机器人不存在' });
+      return;
+    }
+    clearBotCache(String(bot._id));
+    removeBot(bot.token);
+    try {
+      await setupBot(bot.token).api.deleteWebhook();
+    } catch {
+      // 忽略远端 webhook 清理失败
+    }
+    res.json({ success: true, message: '机器人已删除' });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `删除失败：${err?.message || err}`,
+    });
+  }
 }

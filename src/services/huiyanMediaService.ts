@@ -9,7 +9,7 @@ const debug = createDebug('service:huiyan-media');
 
 export const HUIYAN_MEDIA_URL_PREFIX = '/api/upload';
 export const HUIYAN_MEDIA_TMP_ROOT = path.join(process.cwd(), 'tmp');
-const MEDIA_URL_RE = /^\/api\/upload\/goods_[A-Za-z0-9_-]+\/[^/]+$/;
+const MEDIA_URL_RE = /^\/api\/upload\/[^/]+\/goods_[A-Za-z0-9_-]+\/[^/]+$/;
 
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const DOWNLOAD_CONCURRENCY = 4;
@@ -53,8 +53,33 @@ function albumDirName(albumId: string): string {
   return `goods_${safeAlbumId(albumId)}`;
 }
 
-function albumDir(albumId: string): string {
-  return path.join(HUIYAN_MEDIA_TMP_ROOT, albumDirName(albumId));
+function safeProvince(province: unknown): string {
+  const raw = String(province ?? '')
+    .trim()
+    .split('')
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      if (code < 32 || /[\\/:*?"<>|]/.test(ch)) return '_';
+      return ch;
+    })
+    .join('')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  return raw && raw !== '.' && raw !== '..' ? raw : '未知';
+}
+
+function albumDir(province: unknown, albumId: string): string {
+  return path.join(
+    HUIYAN_MEDIA_TMP_ROOT,
+    safeProvince(province),
+    albumDirName(albumId),
+  );
+}
+
+function albumUrlPrefix(province: unknown, albumId: string): string {
+  return `${HUIYAN_MEDIA_URL_PREFIX}/${encodeURIComponent(
+    safeProvince(province),
+  )}/${albumDirName(albumId)}`;
 }
 
 function isHttpUrl(value: unknown): value is string {
@@ -216,12 +241,14 @@ export interface HuiyanLocalMedia {
 async function cacheMediaList(
   list: any,
   albumId: string,
+  province: unknown,
   dir: string,
   kind: 'img' | 'vid',
 ): Promise<{ urls: string[]; files: Set<string> }> {
   const media = Array.isArray(list) ? list : [];
   const urls: string[] = new Array(media.length).fill('');
   const files = new Set<string>();
+  const urlPrefix = albumUrlPrefix(province, albumId);
   await Promise.all(
     media.map(async (item: any, index: number) => {
       const sourceUrl = item?.url;
@@ -237,9 +264,7 @@ async function cacheMediaList(
           downloadMediaFile(sourceUrl, dir, prefix),
         );
         files.add(filename);
-        urls[index] = `${HUIYAN_MEDIA_URL_PREFIX}/${albumDirName(
-          albumId,
-        )}/${filename}`;
+        urls[index] = `${urlPrefix}/${filename}`;
       } catch (err: any) {
         debug(
           '专辑 %s 下载%s失败: %s (%s)',
@@ -271,13 +296,14 @@ async function pruneAlbumDir(dir: string, keep: Set<string>) {
   }
 }
 
-/** 同步时把相册的图片/视频下载到 tmp/goods_{id}/ */
+/** 同步时把相册的图片/视频下载到 tmp/{省份}/goods_{id}/ */
 export async function cacheHuiyanAlbumMedia(
   rawItem: any,
   albumId: string,
+  province?: unknown,
 ): Promise<HuiyanLocalMedia> {
   if (!albumId) return { images: [], videos: [] };
-  const dir = albumDir(albumId);
+  const dir = albumDir(province, albumId);
   const hasMedia =
     (Array.isArray(rawItem?.images) && rawItem.images.length > 0) ||
     (Array.isArray(rawItem?.videos) && rawItem.videos.length > 0);
@@ -287,21 +313,26 @@ export async function cacheHuiyanAlbumMedia(
   }
 
   const [images, videos] = await Promise.all([
-    cacheMediaList(rawItem?.images, albumId, dir, 'img'),
-    cacheMediaList(rawItem?.videos, albumId, dir, 'vid'),
+    cacheMediaList(rawItem?.images, albumId, province, dir, 'img'),
+    cacheMediaList(rawItem?.videos, albumId, province, dir, 'vid'),
   ]);
   const keep = new Set<string>([...images.files, ...videos.files]);
   await pruneAlbumDir(dir, keep);
   return { images: images.urls, videos: videos.urls };
 }
 
-export async function removeHuiyanAlbumMediaDirs(albumIds: string[]) {
+export async function removeHuiyanAlbumMediaDirs(
+  items: Array<{ albumId: string; province?: unknown }>,
+) {
   await Promise.all(
-    (albumIds || [])
-      .filter(Boolean)
-      .map((albumId) =>
+    (items || [])
+      .filter((it) => it && it.albumId)
+      .map((it) =>
         fsp
-          .rm(albumDir(albumId), { recursive: true, force: true })
+          .rm(albumDir(it.province, it.albumId), {
+            recursive: true,
+            force: true,
+          })
           .catch(() => {}),
       ),
   );
@@ -342,7 +373,7 @@ export function isHuiyanLocalMediaUrl(publicUrl: string): boolean {
   return typeof publicUrl === 'string' && MEDIA_URL_RE.test(publicUrl);
 }
 
-/** 将 /api/upload/goods_{id}/... 映射为服务器 tmp/goods_{id}/... 本地文件路径（防目录穿越） */
+/** 将 /api/upload/{省份}/goods_{id}/... 映射为服务器 tmp/{省份}/goods_{id}/... 本地文件路径（防目录穿越） */
 export function resolveHuiyanLocalMediaPath(publicUrl: string): string | null {
   if (!isHuiyanLocalMediaUrl(publicUrl)) return null;
   let decoded = publicUrl;
@@ -351,6 +382,7 @@ export function resolveHuiyanLocalMediaPath(publicUrl: string): string | null {
   } catch {
     return null;
   }
+  if (!MEDIA_URL_RE.test(decoded)) return null;
   const rel = decoded.slice(HUIYAN_MEDIA_URL_PREFIX.length).replace(/^\/+/, '');
   const resolved = path.resolve(HUIYAN_MEDIA_TMP_ROOT, rel);
   const root = path.resolve(HUIYAN_MEDIA_TMP_ROOT);

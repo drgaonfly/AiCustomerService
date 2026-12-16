@@ -327,6 +327,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
                 doc.localMedia = await cacheHuiyanAlbumMedia(
                   doc.raw,
                   doc.albumId,
+                  doc.province,
                 );
               }),
             );
@@ -411,7 +412,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       const stale = await HuiyanAlbum.find({
         lastSyncRunId: { $ne: runId },
       })
-        .select('albumId')
+        .select('albumId province')
         .lean();
       const staleIds = stale
         .map((d: any) => String(d.albumId || ''))
@@ -421,7 +422,12 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           albumId: { $in: staleIds },
         });
         removed = del.deletedCount || 0;
-        await removeHuiyanAlbumMediaDirs(staleIds);
+        await removeHuiyanAlbumMediaDirs(
+          stale.map((d: any) => ({
+            albumId: String(d.albumId || ''),
+            province: d.province,
+          })),
+        );
       }
     }
 

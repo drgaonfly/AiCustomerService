@@ -12,13 +12,13 @@ import { generateSignedUrl } from '../utils/generateSignedUrl';
 
 const router = express.Router();
 
-// 同步缓存的汇言图片/视频：tmp/goods_{id}/，通过 /api/upload/goods_{id}/... 访问
+// 同步缓存的汇言图片/视频：tmp/{省份}/goods_{id}/，通过 /api/upload/{省份}/goods_{id}/... 访问
 const goodsMediaStatic = express.static(path.join(process.cwd(), 'tmp'), {
   fallthrough: true,
   maxAge: '7d',
 });
 router.use((req, res, next) => {
-  if (/^\/goods_[A-Za-z0-9_-]+\//.test(req.path)) {
+  if (/^\/(?:[^/]+)\/goods_[A-Za-z0-9_-]+\//.test(req.path)) {
     goodsMediaStatic(req, res, next);
     return;
   }

@@ -154,9 +154,8 @@ async function mapLimit<T, R>(
   const workers = Array.from(
     { length: Math.min(limit, list.length) },
     async () => {
-      while (true) {
+      while (next < list.length) {
         const i = next++;
-        if (i >= list.length) return;
         results[i] = await fn(list[i], i);
       }
     },
@@ -180,7 +179,6 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
 
   // Telegram 相册单组最多 10 个媒体，超过则分组发送
   const CHUNK_SIZE = 10;
-  let sentAny = false;
   let captionUsed = false;
   let captionSent = false;
 
@@ -208,7 +206,6 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
     if (list.length === 1) {
       try {
         await sendSingle(list[0]);
-        sentAny = true;
       } catch (err: any) {
         debug('发送卡片媒体失败: %s', err?.description || err?.message);
       }
@@ -216,7 +213,6 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
     }
     try {
       await ctx.replyWithMediaGroup(list as any);
-      sentAny = true;
       if (list.some((m) => m.caption)) captionSent = true;
     } catch (err: any) {
       debug('发送相册失败，直接跳过: %s', err?.description || err?.message);

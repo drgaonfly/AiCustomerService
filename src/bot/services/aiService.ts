@@ -709,7 +709,6 @@ export async function chatWithAi(
   let lastItems: any[] = [];
   let searched = false;
   let mediaAllowed = false;
-  let lastPartial = false;
   let lastEntryQuery: AiEntryQuery | undefined;
   let searchStarted = false;
   let pendingLeadText = '';
@@ -726,14 +725,15 @@ export async function chatWithAi(
           searchStarted = true;
           try {
             await options?.onSearchStart?.(pendingLeadText || undefined);
-          } catch {}
+          } catch {
+            // 忽略过渡话术发送失败
+          }
         }
         const args = JSON.parse(rawArgs || '{}');
         debug('工具 search_albums 参数: %j', args);
         const found = await searchAlbums(args, shownSet);
         searched = true;
         mediaAllowed = found.allowMedia;
-        lastPartial = found.partial;
         lastItems = found.raw;
         const province = found.scope.province;
         const city = found.scope.city;
@@ -943,7 +943,6 @@ export async function chatWithAi(
     lastItems = [];
     searched = false;
     mediaAllowed = false;
-    lastPartial = false;
     lastEntryQuery = undefined;
     // 注意保留 searchStarted，避免切换分支后重复发送“请稍等”
     const content = await responsesBranch();

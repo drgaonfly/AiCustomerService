@@ -244,7 +244,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
   );
   let current = 0;
   let total = 0;
-  let page = 1;
+  let page = 0;
   let totalPages = 0;
   let saved = 0;
   let created = 0;
@@ -327,9 +327,9 @@ async function executeSync(runId: string, cfg: SyncConfig) {
             { ordered: false },
           );
           const batchCreated = Number(bulkResult?.upsertedCount) || 0;
-          const matched = Number(bulkResult?.matchedCount);
-          const batchUpdated = Number.isFinite(matched)
-            ? matched
+          const matchedCount = Number(bulkResult?.matchedCount);
+          const batchUpdated = Number.isFinite(matchedCount)
+            ? matchedCount
             : Math.max(0, docs.length - batchCreated);
           created += batchCreated;
           updated += batchUpdated;
@@ -337,7 +337,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
         }
 
         current += rawItems.length;
-        page = tagPage;
+        page += 1;
         batches += 1;
         const estimatedEndAt = estimateEndAt(startedMs, current, total);
         await updateRunSafe(runId, {
@@ -401,7 +401,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       current,
       total: finalTotal,
       page,
-      totalPages: totalPages || page,
+      totalPages: page,
       saved,
       created,
       updated,

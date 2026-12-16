@@ -116,6 +116,7 @@
 
   <nav class="tabs">
     <button type="button" class="tab active" data-tab="config">AI 配置</button>
+    <button type="button" class="tab" data-tab="bots">Bot 管理</button>
     <button type="button" class="tab" data-tab="messages">Bot 消息</button>
   </nav>
 
@@ -189,7 +190,9 @@
       <span class="hint" id="updatedAt"></span>
     </div>
   </section>
+  </div>
 
+  <div id="tab-bots" class="tab-panel">
   <section class="card">
     <h2>在线机器人管理
       <span>
@@ -765,6 +768,7 @@ function switchTab(name) {
     panel.classList.toggle("active", panel.id === `tab-${name}`);
   });
   if (name === "messages") loadMessages();
+  if (name === "bots") loadBots();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {

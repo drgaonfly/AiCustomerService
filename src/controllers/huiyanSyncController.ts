@@ -58,6 +58,19 @@ export async function updateSyncConfig(req: Request, res: Response) {
       });
       return;
     }
+    const intervalMs =
+      body.intervalMs === undefined ? 3000 : Number(body.intervalMs);
+    if (
+      !Number.isInteger(intervalMs) ||
+      intervalMs < 3000 ||
+      intervalMs > 60_000
+    ) {
+      res.status(400).json({
+        success: false,
+        message: '批次间隔不能低于 3 秒，且不超过 60 秒',
+      });
+      return;
+    }
     const priceTags = parsePriceTags(
       body.priceTags === undefined ? [2] : body.priceTags,
     );
@@ -72,6 +85,7 @@ export async function updateSyncConfig(req: Request, res: Response) {
       enabled: body.enabled !== false,
       dailyTime,
       batchSize,
+      intervalMs,
       priceTags,
     });
     res.json({ success: true, data: { config } });

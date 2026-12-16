@@ -16,12 +16,14 @@ import { buildHuiyanAlbumDoc, matchesPriceTag } from './huiyanAlbumService';
 const debug = createDebug('service:huiyan-sync');
 
 const MAX_SYNC_PAGES = 500;
-const SYNC_BATCH_INTERVAL_MS = 3000;
+const MIN_SYNC_INTERVAL_MS = 3000;
+const MAX_SYNC_INTERVAL_MS = 60_000;
 
 export interface SyncConfig {
   enabled: boolean;
   dailyTime: string;
   batchSize: number;
+  intervalMs: number;
   priceTags: number[];
   updatedAt?: Date | null;
 }
@@ -30,6 +32,7 @@ const DEFAULT_SYNC_CONFIG: SyncConfig = {
   enabled: true,
   dailyTime: '03:00',
   batchSize: 20,
+  intervalMs: MIN_SYNC_INTERVAL_MS,
   priceTags: [2],
 };
 
@@ -50,6 +53,12 @@ export async function getSyncSetting(): Promise<SyncConfig> {
     enabled: doc.enabled !== false,
     dailyTime: doc.dailyTime || DEFAULT_SYNC_CONFIG.dailyTime,
     batchSize: clampInt(doc.batchSize, 1, 50, DEFAULT_SYNC_CONFIG.batchSize),
+    intervalMs: clampInt(
+      doc.intervalMs,
+      MIN_SYNC_INTERVAL_MS,
+      MAX_SYNC_INTERVAL_MS,
+      MIN_SYNC_INTERVAL_MS,
+    ),
     priceTags: normalizePriceTags(doc.priceTags),
     updatedAt: doc.updatedAt || null,
   };
@@ -59,9 +68,16 @@ export async function saveSyncSetting(input: {
   enabled: boolean;
   dailyTime: string;
   batchSize: number;
+  intervalMs: number;
   priceTags: number[];
 }): Promise<SyncConfig> {
   const priceTags = normalizePriceTags(input.priceTags);
+  const intervalMs = clampInt(
+    input.intervalMs,
+    MIN_SYNC_INTERVAL_MS,
+    MAX_SYNC_INTERVAL_MS,
+    MIN_SYNC_INTERVAL_MS,
+  );
   const doc = await HuiyanSyncSetting.findOneAndUpdate(
     { key: 'default' },
     {
@@ -69,6 +85,7 @@ export async function saveSyncSetting(input: {
         enabled: input.enabled,
         dailyTime: input.dailyTime,
         batchSize: input.batchSize,
+        intervalMs,
         priceTags,
       },
       $setOnInsert: { key: 'default' },
@@ -80,6 +97,12 @@ export async function saveSyncSetting(input: {
     enabled: saved.enabled !== false,
     dailyTime: saved.dailyTime || DEFAULT_SYNC_CONFIG.dailyTime,
     batchSize: clampInt(saved.batchSize, 1, 50, DEFAULT_SYNC_CONFIG.batchSize),
+    intervalMs: clampInt(
+      saved.intervalMs,
+      MIN_SYNC_INTERVAL_MS,
+      MAX_SYNC_INTERVAL_MS,
+      MIN_SYNC_INTERVAL_MS,
+    ),
     priceTags: normalizePriceTags(saved.priceTags),
     updatedAt: saved.updatedAt || null,
   };
@@ -213,6 +236,10 @@ function priceTagLabel(tag: number) {
 async function executeSync(runId: string, cfg: SyncConfig) {
   const startedMs = Date.now();
   const selectedTags = cfg.priceTags?.length ? cfg.priceTags : [2];
+  const intervalMs = Math.max(
+    MIN_SYNC_INTERVAL_MS,
+    Number(cfg.intervalMs) || MIN_SYNC_INTERVAL_MS,
+  );
   let current = 0;
   let total = 0;
   let page = 1;
@@ -324,10 +351,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
         if (tagPage > MAX_SYNC_PAGES) {
           throw new Error(`超过最大页数限制（${MAX_SYNC_PAGES}）`);
         }
-        const shouldContinue = await waitWithStop(
-          runId,
-          SYNC_BATCH_INTERVAL_MS,
-        );
+        const shouldContinue = await waitWithStop(runId, intervalMs);
         if (!shouldContinue) {
           await finishStopped(runId, startedMs, stats());
           return;
@@ -335,10 +359,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
       }
 
       if (tagIndex < selectedTags.length - 1) {
-        const shouldContinue = await waitWithStop(
-          runId,
-          SYNC_BATCH_INTERVAL_MS,
-        );
+        const shouldContinue = await waitWithStop(runId, intervalMs);
         if (!shouldContinue) {
           await finishStopped(runId, startedMs, stats());
           return;

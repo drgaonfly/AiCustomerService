@@ -293,17 +293,24 @@
         <div class="row">
           <label class="f" for="syncBatchSize">每批抓取条数（1-50）</label>
           <input type="number" id="syncBatchSize" min="1" max="50" step="1" />
-          <div class="hint">每批保存完成后自动间隔 3 秒再抓下一批</div>
+          <div class="hint">每批保存完成后按批次间隔等待，再抓下一批</div>
         </div>
       </div>
-      <div class="row">
-        <label class="f">同步分类（priceTag，可多选）</label>
-        <div class="tag-checks" id="syncPriceTags">
-          <label class="tag-check"><input type="checkbox" value="2" /> 大圈</label>
-          <label class="tag-check"><input type="checkbox" value="1" /> 中圈</label>
+      <div class="grid2">
+        <div class="row">
+          <label class="f" for="syncIntervalSec">批次间隔（秒，最低 3 秒）</label>
+          <input type="number" id="syncIntervalSec" min="3" max="60" step="1" />
+          <div class="hint">最低 3 秒，最高 60 秒</div>
         </div>
-        <div class="hint" style="line-height:1.6">勾选的分类会同步到本地数据库；完整同步结束后会清理本次未同步的旧数据。</div>
+        <div class="row">
+          <label class="f">同步分类（priceTag，可多选）</label>
+          <div class="tag-checks" id="syncPriceTags">
+            <label class="tag-check"><input type="checkbox" value="2" /> 大圈</label>
+            <label class="tag-check"><input type="checkbox" value="1" /> 中圈</label>
+          </div>
+        </div>
       </div>
+      <div class="hint" style="line-height:1.6">勾选的分类会同步到本地数据库；完整同步结束后会清理本次未同步的旧数据。</div>
       <div class="foot">
         <button type="button" class="gold" id="saveSync">保存设置</button>
         <span class="hint" id="syncConfigHint"></span>
@@ -777,6 +784,7 @@ function renderSync(data) {
     $("syncEnabled").checked = cfg.enabled !== false;
     $("syncDailyTime").value = cfg.dailyTime || "03:00";
     $("syncBatchSize").value = cfg.batchSize ?? 20;
+    $("syncIntervalSec").value = Math.max(3, Math.round((Number(cfg.intervalMs) || 3000) / 1000));
     const selectedTags = new Set((Array.isArray(cfg.priceTags) ? cfg.priceTags : [2]).map(Number));
     $("syncPriceTags").querySelectorAll("input[type=checkbox]").forEach((cb) => {
       cb.checked = selectedTags.has(Number(cb.value));
@@ -887,6 +895,7 @@ async function loadSync() {
 async function saveSyncSetting() {
   const dailyTime = $("syncDailyTime").value.trim();
   const batchSize = Number($("syncBatchSize").value);
+  const intervalSec = Number($("syncIntervalSec").value);
   const priceTags = [...$("syncPriceTags").querySelectorAll("input[type=checkbox]")]
     .filter((cb) => cb.checked)
     .map((cb) => Number(cb.value));
@@ -896,6 +905,10 @@ async function saveSyncSetting() {
   }
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
     toast("每批条数需为 1-50 的整数");
+    return;
+  }
+  if (!Number.isInteger(intervalSec) || intervalSec < 3 || intervalSec > 60) {
+    toast("批次间隔需为 3-60 秒的整数");
     return;
   }
   if (!priceTags.length) {
@@ -912,6 +925,7 @@ async function saveSyncSetting() {
         enabled: $("syncEnabled").checked,
         dailyTime,
         batchSize,
+        intervalMs: intervalSec * 1000,
         priceTags,
       }),
     });
@@ -1023,7 +1037,7 @@ $("refreshSync").addEventListener("click", loadSync);
 $("saveSync").addEventListener("click", saveSyncSetting);
 $("runSync").addEventListener("click", runSyncNow);
 $("stopSync").addEventListener("click", stopSyncTask);
-["syncEnabled", "syncDailyTime", "syncBatchSize"].forEach((id) => {
+["syncEnabled", "syncDailyTime", "syncBatchSize", "syncIntervalSec"].forEach((id) => {
   $(id).addEventListener("input", () => { syncDirty = true; });
   $(id).addEventListener("change", () => { syncDirty = true; });
 });

@@ -31,6 +31,7 @@ export interface IHuiyanSyncSetting extends Document {
   enabled: boolean;
   dailyTime: string;
   batchSize: number;
+  intervalMs: number;
   priceTags: number[];
   updatedAt?: Date;
 }
@@ -41,6 +42,7 @@ const huiyanSyncSettingSchema = new Schema<IHuiyanSyncSetting>(
     enabled: { type: Boolean, default: true },
     dailyTime: { type: String, default: '03:00' },
     batchSize: { type: Number, default: 20 },
+    intervalMs: { type: Number, default: 3000 },
     priceTags: { type: [Number], default: [2] },
   },
   { timestamps: true },

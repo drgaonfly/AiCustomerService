@@ -5,6 +5,8 @@ import FormData from 'form-data';
 import fetch from 'node-fetch';
 import Bot from '../models/bot';
 import BotUser from '../models/botUser';
+import AiConfig from '../models/aiConfig';
+import { formatBasePrice, toSupportUrl } from '../services/supportService';
 import createDebug from 'debug';
 
 const debug = createDebug('mini-app');
@@ -290,4 +292,22 @@ export const saveAutoReplies = async (req: Request, res: Response) => {
 
   debug('saveAutoReplies botId=%s count=%d', botId, autoReplies.length);
   return res.json({ success: true });
+};
+
+export const getPublicConfig = async (_req: Request, res: Response) => {
+  try {
+    const db: any = await AiConfig.findOne({ key: 'default' }).lean();
+    return res.json({
+      success: true,
+      data: {
+        basePriceText: formatBasePrice(db?.basePrice),
+        supportUrl: toSupportUrl(db?.supportUsername),
+      },
+    });
+  } catch {
+    return res.json({
+      success: true,
+      data: { basePriceText: '', supportUrl: '' },
+    });
+  }
 };

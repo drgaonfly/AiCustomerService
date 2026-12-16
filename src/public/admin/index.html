@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 客服管理</title>
+<style>
+  :root {
+    --bg: #0b0e13; --card: #131922; --card2: #1a212c; --line: #263140;
+    --text: #e8edf4; --muted: #8b97a8; --gold: #e9b872; --gold-soft: rgba(233,184,114,.14);
+    --green: #4ade80; --red: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 22px 16px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 9px; }
+  h1::before { content: ""; width: 7px; height: 19px; border-radius: 4px; background: linear-gradient(180deg, #f2d49b, #c99547); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 14px; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .row { margin-bottom: 14px; }
+  .row:last-child { margin-bottom: 0; }
+  label.f { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  input[type=text], input[type=password], select, textarea {
+    width: 100%; background: var(--card2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; outline: none;
+  }
+  input:focus, textarea:focus { border-color: rgba(233,184,114,.55); }
+  textarea { min-height: 220px; resize: vertical; line-height: 1.6; }
+  .hint { font-size: 12px; color: #6f7c8d; margin-top: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 620px) { .grid2 { grid-template-columns: 1fr; } }
+  .key-row { display: flex; gap: 8px; }
+  .key-row input { flex: 1; min-width: 0; }
+  .eye { padding: 9px 11px; font-size: 15px; line-height: 1; }
+  button { cursor: pointer; font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); padding: 9px 14px; font-size: 13.5px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .gold { border: none; background: linear-gradient(135deg, #f2d49b, #d8a455); color: #241a08; font-weight: 700; padding: 10px 20px; }
+  .danger { color: #fca5a5; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; margin-bottom: 14px; }
+  .switch { position: relative; width: 46px; height: 26px; flex: 0 0 auto; }
+  .switch input { display: none; }
+  .slider { position: absolute; inset: 0; background: #333f50; border-radius: 26px; transition: .2s; cursor: pointer; }
+  .slider::before { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: #c99547; }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .status.on { color: var(--green); border-color: rgba(74,222,128,.35); background: rgba(74,222,128,.08); }
+  .status.off { color: var(--red); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+  .foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 14px); background: #1f2732; border: 1px solid var(--line); padding: 9px 16px; border-radius: 12px; font-size: 13px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; font-size: 12.5px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 15px; margin-left: 4px; }
+  .bot-list { display: grid; gap: 8px; }
+  .bot { display: flex; align-items: center; gap: 12px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; }
+  .bot .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #2a3646, #1a222d); display: flex; align-items: center; justify-content: center; color: var(--gold); font-weight: 700; flex: 0 0 auto; }
+  .bot .info { flex: 1; min-width: 0; }
+  .bot .name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bot .sub { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bot .side { text-align: right; flex: 0 0 auto; font-size: 12px; color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 26px 0; font-size: 13px; }
+  .providers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 680px) { .providers { grid-template-columns: repeat(2, 1fr); } }
+  .prov { position: relative; text-align: left; padding: 12px 12px 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); color: var(--text); cursor: pointer; transition: .15s; }
+  .prov:hover { border-color: #3a4a60; }
+  .prov .t { font-weight: 700; font-size: 14px; padding-right: 44px; }
+  .prov .s { font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; line-height: 1.45; }
+  .prov.active { border-color: var(--gold); background: var(--gold-soft); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .prov.active .t { color: var(--gold); }
+  .prov.active::after { content: "✓ 当前"; position: absolute; top: 11px; right: 10px; font-size: 11px; color: var(--gold); font-weight: 700; }
+  .now { margin-top: 10px; font-size: 13px; line-height: 1.6; background: var(--gold-soft); border: 1px solid rgba(233,184,114,.35); color: #f2d49b; border-radius: 10px; padding: 10px 12px; }
+  .now b { color: #fff; }
+  .now .mono { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .now.warn { background: rgba(248,113,113,.1); border-color: rgba(248,113,113,.45); color: #fca5a5; }
+  .now .fix { margin-left: 8px; padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
+  .tab { flex: 1; border: none; background: transparent; color: var(--muted); padding: 9px 14px; border-radius: 9px; font-weight: 600; }
+  .tab.active { background: var(--gold-soft); color: var(--gold); box-shadow: 0 0 0 1px rgba(233,184,114,.35) inset; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .chat-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 680px) {
+    .chat-layout { grid-template-columns: 1fr; }
+    .user-list { max-height: 190px; }
+    .chat-view { max-height: 60vh; }
+  }
+  .user-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 540px; }
+  .user-item { text-align: left; width: 100%; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 9px 10px; color: var(--text); }
+  .user-item.active { border-color: var(--gold); background: var(--gold-soft); }
+  .user-item .uname { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .user-item .umeta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; justify-content: space-between; gap: 6px; }
+  .chat-view { border: 1px solid var(--line); border-radius: 12px; background: var(--card2); padding: 12px; overflow: auto; max-height: 540px; min-height: 280px; display: flex; flex-direction: column; gap: 8px; }
+  .msg-row { display: flex; flex-direction: column; max-width: 84%; }
+  .msg-row.user { align-self: flex-start; }
+  .msg-row.bot { align-self: flex-end; align-items: flex-end; }
+  .msg-bubble { padding: 8px 11px; border-radius: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+  .msg-row.user .msg-bubble { background: #222c39; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg-row.bot .msg-bubble { background: rgba(201,149,71,.16); border: 1px solid rgba(233,184,114,.35); border-bottom-right-radius: 4px; }
+  .msg-meta { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 6px; align-items: center; }
+  .msg-kind { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 客服管理</h1>
+    <span id="headStatus" class="status">加载中…</span>
+  </header>
+
+  <nav class="tabs">
+    <button type="button" class="tab active" data-tab="config">AI 配置</button>
+    <button type="button" class="tab" data-tab="messages">Bot 消息</button>
+  </nav>
+
+  <div id="tab-config" class="tab-panel active">
+  <section class="card">
+    <h2>AI 配置 <span id="configStatus" class="status">…</span></h2>
+
+    <div class="switch-row">
+      <div>
+        <div style="font-weight:600">启用 AI 客服</div>
+        <div class="hint" style="margin-top:2px">关闭后私聊消息不再由 AI 回复</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="enabled" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="row">
+      <label class="f">服务商（点选卡片切换，自动填入对应地址和模型）</label>
+      <input type="hidden" id="provider" />
+      <div class="providers" id="providerCards"></div>
+      <div class="now" id="providerNow"></div>
+    </div>
+
+    <div class="row">
+      <label class="f" for="apiKey">API Key</label>
+      <div class="key-row">
+        <input type="password" id="apiKey" autocomplete="off" placeholder="sk-..." />
+        <button type="button" id="toggleKey" class="eye" aria-label="显示/隐藏 Key" title="显示/隐藏">👁</button>
+        <button type="button" id="clearKey" class="danger">清除</button>
+      </div>
+      <div class="hint" id="keyHint">点击眼睛图标可查看完整 Key</div>
+    </div>
+
+    <div class="grid2">
+      <div class="row">
+        <label class="f" for="baseUrl">Base URL（OpenAI 兼容接口）</label>
+        <input type="text" id="baseUrl" placeholder="https://api.openai.com/v1" />
+      </div>
+      <div class="row">
+        <label class="f" for="modelSelect" style="display:flex;align-items:center;justify-content:space-between;gap:8px">模型
+          <button type="button" id="refreshModels" style="padding:4px 10px;font-size:12px">刷新模型列表</button>
+        </label>
+        <select id="modelSelect"></select>
+        <input type="text" id="model" placeholder="输入模型 ID" style="display:none" />
+        <div class="hint" id="modelHint"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <label class="f" for="knowledge">业务知识库（业务介绍 / 政策 / 常见问题，Markdown）</label>
+      <textarea id="knowledge" placeholder="留空则使用默认知识文件 src/bot/ai/knowledge.md"></textarea>
+      <div class="hint" id="kbHint"></div>
+    </div>
+
+    <div class="row">
+      <label class="f" for="supportUsername">客服号（Telegram @username）</label>
+      <input type="text" id="supportUsername" placeholder="@kefu001" autocomplete="off" />
+      <div class="hint">/start 消息会附带「联系客服」URL 按钮；支持 @username、t.me/xxx 或完整链接，留空则不显示</div>
+    </div>
+
+    <div class="row">
+      <label class="f" for="basePrice">基准价格（元）</label>
+      <input type="text" id="basePrice" placeholder="例如 1000" autocomplete="off" />
+      <div class="hint">仅用于 AI 回答客户价格咨询时参考（回复「价格一般 ¥X 左右，最终价格可凭编号咨询客服」）；</div>
+    </div>
+
+    <div class="foot">
+      <button type="button" class="gold" id="save">保存配置</button>
+      <span class="hint" id="updatedAt"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>在线机器人
+      <span>
+        <button type="button" id="refreshBots" style="padding:6px 12px;font-size:12.5px">刷新</button>
+      </span>
+    </h2>
+    <div class="stats" id="botStats"></div>
+    <div class="bot-list" id="botList"><div class="empty">加载中…</div></div>
+  </section>
+  </div>
+
+  <div id="tab-messages" class="tab-panel">
+    <section class="card">
+      <h2>Bot 消息
+        <span>
+          <button type="button" id="refreshMessages" style="padding:6px 12px;font-size:12.5px">刷新</button>
+        </span>
+      </h2>
+      <div class="stats" id="msgStats"></div>
+      <div class="chat-layout">
+        <div class="user-list" id="userList"><div class="empty">暂无消息</div></div>
+        <div class="chat-view" id="chatView"><div class="empty">选择左侧用户查看对话</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let toastTimer;
+let providerPresets = {};
+let providerList = [];
+let dirty = false;
+
+function renderProviderCards() {
+  const selected = $("provider").value;
+  $("providerCards").innerHTML = providerList
+    .map((p) => `<button type="button" class="prov${p.value === selected ? " active" : ""}" data-provider="${esc(p.value)}">
+      <div class="t">${esc(p.label)}</div>
+      <div class="s">${esc(p.model)}</div>
+    </button>`)
+    .join("");
+}
+
+function updateNow() {
+  const box = $("providerNow");
+  const selected = $("provider").value;
+  const preset = providerPresets[selected];
+  const label = preset?.label || selected;
+  const base = $("baseUrl").value.trim().replace(/\/+$/, "");
+  const model = $("model").value.trim();
+  const dirtyTag = dirty ? " · <span style=\"color:var(--gold)\">修改未保存</span>" : "";
+
+  const warnings = [];
+  let fixBtn = "";
+  if (selected !== "custom" && preset && base && base !== preset.baseUrl) {
+    warnings.push(`Base URL 与「${esc(label)}」默认地址不一致（默认 ${esc(preset.baseUrl)}）`);
+    fixBtn = `<button type="button" class="fix" data-fix="url">恢复默认地址</button>`;
+  }
+
+  if (warnings.length) {
+    box.className = "now warn";
+    box.innerHTML = `⚠️ ${warnings.join("；")}${fixBtn}`;
+  } else {
+    box.className = "now";
+    box.innerHTML = `当前服务商：<b>${esc(label)}</b> · 模型 <b>${esc(model || "未填")}</b>${dirtyTag}
+      <div class="mono">${esc(base || "未填 Base URL")}</div>`;
+  }
+}
+
+function markDirty() {
+  dirty = true;
+  updateNow();
+}
+
+let liveModels = [];
+let modelsError = "";
+
+function renderModelControl() {
+  const preset = providerPresets[$("provider").value];
+  const models = liveModels.length ? liveModels : (preset?.models || []);
+  const sel = $("modelSelect");
+  const input = $("model");
+  if (`${$("provider").value}` === "custom" && !liveModels.length) {
+    sel.style.display = "none";
+    input.style.display = "";
+  } else {
+    const cur = input.value.trim();
+    sel.style.display = "";
+    sel.innerHTML = models
+      .map((m) => `<option value="${esc(m)}">${esc(m)}</option>`)
+      .join("") + `<option value="__custom__">自定义模型…</option>`;
+    const isPreset = models.includes(cur);
+    sel.value = isPreset ? cur : "__custom__";
+    input.style.display = isPreset ? "none" : "";
+    if (isPreset) input.value = cur;
+  }
+  $("modelHint").textContent = liveModels.length
+    ? `已从接口获取 ${liveModels.length} 个当前可用模型`
+    : modelsError || "内置常用模型；点「刷新模型列表」可获取当前账号实际可用模型";
+}
+
+async function fetchModels() {
+  const btn = $("refreshModels");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/ai/models");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "获取模型失败");
+    liveModels = Array.isArray(payload.data?.models) ? payload.data.models : [];
+    modelsError = payload.data?.error || "";
+  } catch (err) {
+    liveModels = [];
+    modelsError = err?.message || "获取模型失败";
+  } finally {
+    btn.disabled = false;
+    renderModelControl();
+  }
+}
+
+function selectProvider(value) {
+  const preset = providerPresets[value];
+  if (!preset) return;
+  $("provider").value = value;
+  if (value !== "custom") {
+    $("baseUrl").value = preset.baseUrl || "";
+    $("model").value = preset.model || "";
+  }
+  renderProviderCards();
+  renderModelControl();
+  dirty = true;
+  updateNow();
+  toast(`已切换为 ${preset.label}，默认模型 ${preset.model}（记得点保存）`);
+}
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const diff = Date.now() - d.getTime();
+  if (diff < 60e3) return "刚刚";
+  if (diff < 3600e3) return `${Math.floor(diff / 60e3)} 分钟前`;
+  if (diff < 86400e3) return `${Math.floor(diff / 3600e3)} 小时前`;
+  return d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function renderConfig(data) {
+  $("enabled").checked = data.enabled !== false;
+  const sel = $("provider");
+  if (Array.isArray(data.providers)) {
+    providerPresets = {};
+    providerList = data.providers;
+    data.providers.forEach((p) => { providerPresets[p.value] = p; });
+  }
+  sel.value = data.provider || "openai";
+  renderProviderCards();
+  dirty = false;
+  $("apiKey").value = data.apiKeyValue || "";
+  $("apiKey").type = "password";
+  $("apiKey").placeholder = data.hasDbKey || data.hasEnvKey
+    ? `当前来源：${data.source === "db" ? "后台配置" : ".env"}`
+    : "未配置 API Key";
+  $("clearKey").disabled = !data.hasDbKey;
+  $("baseUrl").value = data.baseUrl || "";
+  $("model").value = data.model || "";
+  $("knowledge").value = data.knowledge || "";
+  $("supportUsername").value = data.supportUsername || "";
+  $("basePrice").value = data.basePrice || "";
+  renderModelControl();
+  updateNow();
+  $("kbHint").textContent = data.knowledgeFromDb
+    ? "当前使用后台保存的知识库内容"
+    : "当前使用默认知识文件（保存后将使用此处内容）";
+
+  const active = data.active;
+  const st = $("configStatus");
+  st.className = "status " + (active ? "on" : "off");
+  st.textContent = active ? "运行中" : (data.enabled === false ? "已关闭" : "未配置 Key");
+  const hs = $("headStatus");
+  hs.className = "status " + (active ? "on" : "off");
+  hs.innerHTML = `<span class="dot"></span>${active ? "AI 在线" : "AI 未启用"}`;
+  $("updatedAt").textContent = data.updatedAt ? `上次保存：${fmtTime(data.updatedAt)}` : "";
+}
+
+async function loadConfig() {
+  try {
+    const res = await fetch("/api/admin/ai/config");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    renderConfig(payload.data);
+  } catch (err) {
+    $("headStatus").className = "status off";
+    $("headStatus").textContent = "加载失败";
+    toast(err?.message || "加载配置失败");
+  }
+}
+
+async function saveConfig() {
+  const btn = $("save");
+  btn.disabled = true;
+  try {
+    const selProvider = $("provider").value;
+    const preset = providerPresets[selProvider];
+    const baseVal = $("baseUrl").value.trim();
+    const baseNorm = baseVal.replace(/\/+$/, "");
+    if (selProvider !== "custom" && preset && baseNorm && baseNorm !== preset.baseUrl) {
+      if (!confirm(`Base URL 与所选服务商「${preset.label}」不匹配，确定保存吗？`)) {
+        btn.disabled = false;
+        return;
+      }
+    }
+    const body = {
+      enabled: $("enabled").checked,
+      provider: selProvider,
+      baseUrl: baseVal,
+      model: $("model").value.trim(),
+      knowledge: $("knowledge").value,
+      supportUsername: $("supportUsername").value.trim(),
+      basePrice: $("basePrice").value.trim(),
+    };
+    const key = $("apiKey").value.trim();
+    if (key) body.apiKey = key;
+    const res = await fetch("/api/admin/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    renderConfig(payload.data);
+    toast("已保存");
+    fetchModels();
+  } catch (err) {
+    toast(err?.message || "保存失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearKey() {
+  if (!confirm("确定清除后台保存的 API Key 吗？（.env 中的 Key 不受影响）")) return;
+  const btn = $("clearKey");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clearApiKey: true }),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "清除失败");
+    renderConfig(payload.data);
+    toast("已清除后台 Key");
+  } catch (err) {
+    toast(err?.message || "清除失败");
+    btn.disabled = false;
+  }
+}
+
+function renderBots(data) {
+  $("botStats").innerHTML =
+    `<span class="stat">在线机器人<b>${data.onlineCount}</b></span>` +
+    `<span class="stat">最近活跃<b>${data.activeCount ?? 0}</b></span>`;
+  const list = Array.isArray(data.bots) ? data.bots : [];
+  if (!list.length) {
+    $("botList").innerHTML = `<div class="empty">暂无在线机器人</div>`;
+    return;
+  }
+  $("botList").innerHTML = list
+    .map((b) => {
+      const title = esc(b.botName || b.userName || "未命名机器人");
+      const handle = b.userName ? `@${esc(b.userName)}` : "";
+      const subParts = [handle, b.telegramId ? `ID ${esc(b.telegramId)}` : "", b.remark ? esc(b.remark) : ""].filter(Boolean);
+      const modeText = b.mode === "polling" ? "轮询" : b.mode === "webhook" ? "Webhook" : "暂无活动";
+      const statusText = b.online ? "在线" : "离线";
+      const seen = b.lastSeenAt ? `最近活跃 ${fmtTime(b.lastSeenAt)}` : "暂无新消息";
+      return `<div class="bot">
+        <div class="avatar">${esc(title.slice(0, 1).toUpperCase())}</div>
+        <div class="info">
+          <div class="name">${title}${b.isCreatedByAdmin ? ' <span style="color:var(--gold);font-size:11px;font-weight:600">母机器人</span>' : ""}</div>
+          <div class="sub">${subParts.join(" · ")}</div>
+        </div>
+        <div class="side">
+          <span class="status ${b.online ? "on" : "off"}"><span class="dot"></span>${statusText}</span>
+          <div style="margin-top:4px">${modeText} · ${seen}</div>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function loadBots() {
+  try {
+    const res = await fetch("/api/admin/ai/bots");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    renderBots(payload.data);
+  } catch (err) {
+    $("botList").innerHTML = `<div class="empty">${esc(err?.message || "加载机器人失败")}</div>`;
+  }
+}
+
+$("save").addEventListener("click", saveConfig);
+$("toggleKey").addEventListener("click", () => {
+  const input = $("apiKey");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  $("toggleKey").textContent = show ? "🙈" : "👁";
+  if (show && !input.value) toast("当前未配置 API Key");
+});
+$("clearKey").addEventListener("click", clearKey);
+$("providerCards").addEventListener("click", (e) => {
+  const card = e.target.closest(".prov");
+  if (!card) return;
+  const value = card.dataset.provider;
+  if (value === $("provider").value) return;
+  selectProvider(value);
+});
+$("providerNow").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-fix]");
+  if (!btn) return;
+  const fix = btn.dataset.fix;
+  const preset = providerPresets[$("provider").value];
+  if (fix === "url" && preset) {
+    $("baseUrl").value = preset.baseUrl || "";
+    markDirty();
+  } else if (btn.dataset.provider) {
+    selectProvider(btn.dataset.provider);
+  }
+});
+["baseUrl", "knowledge", "model", "supportUsername", "basePrice"].forEach((id) => {
+  $(id).addEventListener("input", markDirty);
+});
+$("modelSelect").addEventListener("change", () => {
+  const v = $("modelSelect").value;
+  if (v === "__custom__") {
+    $("model").style.display = "";
+    $("model").focus();
+  } else {
+    $("model").value = v;
+    $("model").style.display = "none";
+  }
+  markDirty();
+});
+$("refreshBots").addEventListener("click", loadBots);
+$("refreshModels").addEventListener("click", fetchModels);
+$("enabled").addEventListener("change", () => {
+  // 开关单独保存，避免用户忘记点保存
+  saveConfig();
+});
+
+let activeTab = "config";
+let msgUsers = [];
+let selectedUserId = "";
+
+const KIND_LABELS = {
+  text: "文本",
+  command: "命令",
+  card: "卡片",
+  photo: "图片",
+  video: "视频",
+  media: "媒体",
+  error: "错误",
+};
+
+function fmtChatTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return hm;
+  return `${d.getMonth() + 1}-${pad(d.getDate())} ${hm}`;
+}
+
+function renderMessageUsers() {
+  const list = $("userList");
+  if (!msgUsers.length) {
+    list.innerHTML = `<div class="empty">暂无消息</div>`;
+    return;
+  }
+  list.innerHTML = msgUsers
+    .map((u) => {
+      const active = u.telegramUserId === selectedUserId ? " active" : "";
+      const sub = u.userName ? `ID ${esc(u.telegramUserId)}` : "";
+      return `<button type="button" class="user-item${active}" data-uid="${esc(u.telegramUserId)}">
+        <div class="uname">${esc(u.displayName)}</div>
+        <div class="umeta"><span>${sub || `ID ${esc(u.telegramUserId)}`}</span><span>${u.total} 条 · ${esc(fmtChatTime(u.lastAt))}</span></div>
+      </button>`;
+    })
+    .join("");
+}
+
+function renderChatView() {
+  const view = $("chatView");
+  const user = msgUsers.find((u) => u.telegramUserId === selectedUserId);
+  if (!user) {
+    view.innerHTML = `<div class="empty">选择左侧用户查看对话</div>`;
+    return;
+  }
+  if (!user.messages.length) {
+    view.innerHTML = `<div class="empty">暂无消息</div>`;
+    return;
+  }
+  view.innerHTML = user.messages
+    .map((m) => {
+      const side = m.direction === "bot" ? "bot" : "user";
+      const who = side === "bot" ? "Bot" : "用户";
+      const kindLabel = KIND_LABELS[m.kind] || m.kind || "文本";
+      const botTag = side === "bot" && m.botUserName ? ` @${esc(m.botUserName)}` : "";
+      return `<div class="msg-row ${side}">
+        <div class="msg-meta">
+          <span>${who}${botTag}</span>
+          <span class="msg-kind">${esc(kindLabel)}</span>
+          <span>${esc(fmtChatTime(m.createdAt))}</span>
+        </div>
+        <div class="msg-bubble">${esc(m.content)}</div>
+      </div>`;
+    })
+    .join("");
+  view.scrollTop = view.scrollHeight;
+}
+
+function renderMessages(data) {
+  msgUsers = Array.isArray(data.users) ? data.users : [];
+  if (!msgUsers.some((u) => u.telegramUserId === selectedUserId)) {
+    selectedUserId = msgUsers.length ? msgUsers[0].telegramUserId : "";
+  }
+  $("msgStats").innerHTML =
+    `<span class="stat">用户<b>${data.totalUsers ?? msgUsers.length}</b></span>` +
+    `<span class="stat">最近消息<b>${data.totalMessages ?? 0}</b></span>`;
+  renderMessageUsers();
+  renderChatView();
+}
+
+async function loadMessages() {
+  try {
+    const res = await fetch("/api/admin/ai/messages?limit=1000");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    renderMessages(payload.data);
+  } catch (err) {
+    $("userList").innerHTML = `<div class="empty">${esc(err?.message || "加载消息失败")}</div>`;
+  }
+}
+
+function switchTab(name) {
+  activeTab = name;
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === name);
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `tab-${name}`);
+  });
+  if (name === "messages") loadMessages();
+}
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+$("userList").addEventListener("click", (e) => {
+  const item = e.target.closest(".user-item");
+  if (!item) return;
+  selectedUserId = item.dataset.uid || "";
+  renderMessageUsers();
+  renderChatView();
+});
+$("refreshMessages").addEventListener("click", loadMessages);
+
+loadConfig().then(fetchModels);
+loadBots();
+setInterval(() => {
+  loadBots();
+  if (!dirty) loadConfig();
+  if (activeTab === "messages") loadMessages();
+}, 15000);
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import { startClientAndGetSession } from '../../../services/gramClient';
 import { isTopicSubscriptionActive } from '../../../middlewares/checkTopicSubscription';
 import { htmlToTelegramHtml } from '../../../../utils/handleHtmlToTelegramHtml';
 import { replaceVariables } from '../conversations/editMessage';
+import { getSupportUrl } from '../../../../services/supportService';
 import createDebug from 'debug';
 
 const startCommand = new Composer<MyContext>();
@@ -42,10 +43,7 @@ startCommand.command('start', async (ctx) => {
 
   // 母机器人 start（isCreatedByAdmin）
   if (ctx.currentBot.isCreatedByAdmin) {
-    const message = replaceVariables(
-      ctx.currentBot.message || '请开始与我通信',
-      ctx,
-    );
+    const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
     const cloneMessage = [
       message,
       '',
@@ -65,25 +63,42 @@ startCommand.command('start', async (ctx) => {
     return;
   }
 
+  const supportUrl = await getSupportUrl();
+
   // Owner start：直接返回配置菜单
   if (ctx.currentBot?.owner?.toString() === String(ctx.currentBotUser._id)) {
-    const topicEnabled =
-      (ctx.currentBot.isTopicModeEnabled ?? false) &&
-      isTopicSubscriptionActive(
-        ctx.currentBot,
-        undefined,
-        ctx.currentProxyUser,
-      );
-
+    // 群组话题模式订阅暂时下线
+    // const topicEnabled =
+    //   (ctx.currentBot.isTopicModeEnabled ?? false) &&
+    //   isTopicSubscriptionActive(
+    //     ctx.currentBot,
+    //     undefined,
+    //     ctx.currentProxyUser,
+    //   );
     const miniAppUrl = `${process.env.WEBHOOK_URL}/mini-app/bot-config.html?botId=${ctx.currentBot._id}`;
 
-    const ownerKeyboard = new InlineKeyboard()
-      .webApp('⚙️ 编辑机器人', miniAppUrl)
-      .row()
-      .text(
-        topicEnabled ? '群组话题模式通信✅' : '群组话题模式通信❌',
-        'subscribe',
-      );
+    const ownerKeyboard = new InlineKeyboard();
+    if (process.env.WEBHOOK_URL) {
+      ownerKeyboard.webApp('⚙️ 编辑机器人', miniAppUrl);
+    }
+    // ownerKeyboard
+    //   .row()
+    //   .text(
+    //     topicEnabled ? '群组话题模式通信✅' : '群组话题模式通信❌',
+    //     'subscribe',
+    //   );
+
+    if (process.env.WEBHOOK_URL) {
+      ownerKeyboard
+        .row()
+        .webApp(
+          '🔎 地区查询',
+          `${process.env.WEBHOOK_URL}/mini-app/huiyan.html`,
+        );
+    }
+    if (supportUrl) {
+      ownerKeyboard.row().url('💬 联系客服', supportUrl);
+    }
 
     await ctx.reply(
       '<a href="https://t.me/XRService1">虾仁双向机器人使用教程</a>',
@@ -111,10 +126,7 @@ startCommand.command('start', async (ctx) => {
   }
 
   // 替换消息中的变量
-  const message = replaceVariables(
-    ctx.currentBot.message || '请开始与我通信',
-    ctx,
-  );
+  const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
 
   // 构建按钮键盘
   let keyboard: InlineKeyboard | undefined;
@@ -150,6 +162,17 @@ startCommand.command('start', async (ctx) => {
         }
       });
     }
+  }
+
+  // 地区查询入口（普通用户）：Mini App 展示，账号登录由用户在页面内完成
+  keyboard = keyboard ?? new InlineKeyboard();
+  if (process.env.WEBHOOK_URL) {
+    keyboard
+      .row()
+      .webApp('🔎 地区查询', `${process.env.WEBHOOK_URL}/mini-app/huiyan.html`);
+  }
+  if (supportUrl) {
+    keyboard.row().url('💬 联系客服', supportUrl);
   }
 
   // 发送媒体

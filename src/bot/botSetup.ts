@@ -1,12 +1,10 @@
 import { Bot, GrammyError, HttpError, session } from 'grammy';
-import logger from './middlewares/logger';
 import userComposer from './commands/user';
 import errorHandler from './middlewares/errorHandler';
 import botResolver from './middlewares/botResolver';
 import botUserResolver from './middlewares/botUserResolver';
 import groupResolver from './middlewares/groupResolver';
-import topicSetupComposer from './middlewares/topicSetup';
-import { privateCommandsList, groupCommandsList } from './commandsList';
+import { privateCommandsList } from './commandsList';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 import botUserConfigResolver from './middlewares/botUserConfigResolver';
 import { MyContext } from './types'; // 引入你的 MyContext 类型
@@ -15,8 +13,15 @@ import { RedisAdapter } from '@grammyjs/storage-redis';
 import { redis } from '../utils/redis';
 import { conversations } from '@grammyjs/conversations';
 import proxyResolver from './middlewares/proxyResolver';
-import { handleReactionUpdate } from './middlewares/reactionRelay';
+// AI 客服相关中间件暂时下线
+// import logger from './middlewares/logger';
+// import topicSetupComposer from './middlewares/topicSetup';
+// import { handleReactionUpdate } from './middlewares/reactionRelay';
 import managedBotHandler from './middlewares/managedBotHandler';
+import aiReply from './middlewares/aiReply';
+import botChatLogMiddleware, {
+  attachOutgoingChatLogger,
+} from './middlewares/botChatLog';
 import createDebug from 'debug';
 
 const log = createDebug('bot:setup');
@@ -73,9 +78,10 @@ export const setupBot = (token: string) => {
 
   // message_reaction update 里没有 ctx.from / ctx.message / ctx.chat，
   // 必须在所有业务中间件之前拦截，否则 botResolver/botUserResolver 会崩溃。
-  bot.on('message_reaction', async (ctx) => {
-    await handleReactionUpdate(token, ctx.update);
-  }); // 由于 session 已经合并到 context，后续中间件类型也要兼容 MyContext
+  // AI 客服（反应转发）暂时下线
+  // bot.on('message_reaction', async (ctx) => {
+  //   await handleReactionUpdate(token, ctx.update);
+  // });
   // 需要确保所有中间件都用 MyContext 类型
   bot.use(conversations());
   bot.use(botResolver);
@@ -84,9 +90,12 @@ export const setupBot = (token: string) => {
   bot.use(botUserConfigResolver);
   bot.use(groupResolver);
   bot.use(errorHandler);
-  bot.use(logger);
-  bot.use(topicSetupComposer.middleware());
+  bot.use(botChatLogMiddleware);
+  // AI 客服（消息转发 / 话题 / 自动回复）暂时下线
+  // bot.use(logger);
+  // bot.use(topicSetupComposer.middleware());
   bot.use(userComposer.middleware());
+  bot.use(aiReply);
   // bot.use(adminComposer.middleware());
 
   // @ts-ignore - managed_bot is a new update type (grammy 1.45.1+)
@@ -127,10 +136,10 @@ export const setupBot = (token: string) => {
       await bot.api.setMyCommands(privateCommandsList, {
         scope: { type: 'all_private_chats' },
       });
-      // 群组命令（setup_topics / use_this_group）
-      await bot.api.setMyCommands(groupCommandsList, {
-        scope: { type: 'all_group_chats' },
-      });
+      // 群组话题命令随 AI 客服暂时下线
+      // await bot.api.setMyCommands(groupCommandsList, {
+      //   scope: { type: 'all_group_chats' },
+      // });
       log('命令已按场景分别设置（私聊 / 群组）');
     } catch (error) {
       log('设置命令时发生错误:', error);
@@ -138,6 +147,7 @@ export const setupBot = (token: string) => {
   })();
 
   bot.api.config.use(hydrateFiles(token));
+  attachOutgoingChatLogger(bot);
 
   return bot;
 };

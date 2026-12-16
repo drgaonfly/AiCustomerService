@@ -2,6 +2,7 @@ import { Middleware } from 'grammy';
 import Bot from '../../models/bot';
 import { MyContext } from '../types';
 import createDebug from 'debug';
+import { touchBot } from '../services/onlineBotTracker';
 // import { startClientAndGetSession } from '../services/gramClient';
 
 const debug = createDebug('bot:Resolver');
@@ -42,6 +43,7 @@ const botResolver: Middleware<MyContext> = async (ctx, next) => {
   // 附加到上下文
   ctx.currentBot = currentBot;
   ctx.currentBotSession = currentBot.session;
+  touchBot(token);
 
   // 继续处理后续中间件
   await next();

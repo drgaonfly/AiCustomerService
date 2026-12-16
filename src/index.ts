@@ -1,5 +1,6 @@
 import express, { Express, Request, Response } from 'express';
 import dotenv from 'dotenv';
+import path from 'path';
 
 import { errorHandler, notFound } from './middlewares/errorMiddleware';
 import morgan from 'morgan';
@@ -31,6 +32,8 @@ import groupMessageRoutes from './routes/groupMessageRoutes';
 import botUserConfigRoutes from './routes/botUserConfigRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import miniAppRoutes from './routes/miniAppRoutes';
+import huiyanRoutes from './routes/huiyanRoutes';
+import adminAiRoutes from './routes/adminAiRoutes';
 
 dotenv.config();
 
@@ -78,9 +81,30 @@ app.use('/api/group-messages', groupMessageRoutes);
 app.use('/api/bot-user-configs', botUserConfigRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/mini-app', miniAppRoutes);
+app.use('/api/huiyan', huiyanRoutes);
+app.use('/api/admin/ai', adminAiRoutes);
 
-// Mini App 静态页面
-app.use('/mini-app', express.static('src/public'));
+// 推荐卡片直达链接：/mini-app/album/T11937（独立路径，避免 Telegram 复用同一 URL 页面）
+app.get('/mini-app/album/:keyword', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(process.cwd(), 'src', 'public', 'huiyan.html'));
+});
+
+// Mini App 静态页面（no-store，避免 Telegram 内置浏览器缓存旧页面）
+app.use(
+  '/mini-app',
+  express.static('src/public', {
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-store'),
+  }),
+);
+
+// 管理后台页面
+app.use(
+  '/admin',
+  express.static('src/public/admin', {
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-store'),
+  }),
+);
 
 setupDB();
 setupRedis();

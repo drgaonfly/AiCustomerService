@@ -1,3 +1,4 @@
+import createDebug from 'debug';
 import HuiyanSyncRun from '../../models/huiyanSyncRun';
 import {
   cleanupStaleSyncRuns,
@@ -5,6 +6,8 @@ import {
   startSyncRun,
   SyncBusyError,
 } from '../../services/huiyanSyncService';
+
+const debug = createDebug('cron:huiyan-sync');
 
 function beijingNowParts(now = new Date()) {
   const shifted = new Date(now.getTime() + 8 * 60 * 60 * 1000);
@@ -36,8 +39,14 @@ export async function recoverInterruptedHuiyanSyncRuns() {
 export async function checkHuiyanSyncSchedule() {
   await cleanupStaleSyncRuns();
   const cfg = await getSyncSetting();
-  if (!cfg.enabled) return;
   const bj = beijingNowParts();
+  debug(
+    '[huiyan-sync] 北京时间 %s，配置时间 %s，enabled=%s',
+    bj.hhmm,
+    cfg.dailyTime,
+    cfg.enabled,
+  );
+  if (!cfg.enabled) return;
   if (bj.hhmm !== cfg.dailyTime) return;
 
   if (await HuiyanSyncRun.exists({ status: 'running' })) return;

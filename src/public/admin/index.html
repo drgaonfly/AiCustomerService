@@ -12,7 +12,7 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-  .wrap { max-width: 900px; margin: 0 auto; padding: 22px 16px 40px; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 22px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
   h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 9px; }
   h1::before { content: ""; width: 7px; height: 19px; border-radius: 4px; background: linear-gradient(180deg, #f2d49b, #c99547); }
@@ -80,9 +80,16 @@
   .now .mono { color: var(--muted); font-size: 12px; word-break: break-all; }
   .now.warn { background: rgba(248,113,113,.1); border-color: rgba(248,113,113,.45); color: #fca5a5; }
   .now .fix { margin-left: 8px; padding: 4px 10px; font-size: 12px; border-radius: 8px; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
-  .tab { flex: 1; border: none; background: transparent; color: var(--muted); padding: 9px 14px; border-radius: 9px; font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .content { min-width: 0; }
+  .tabs { display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px; position: sticky; top: 18px; }
+  .tab { flex: none; width: 100%; text-align: left; border: none; background: transparent; color: var(--muted); padding: 10px 14px; border-radius: 9px; font-weight: 600; }
   .tab.active { background: var(--gold-soft); color: var(--gold); box-shadow: 0 0 0 1px rgba(233,184,114,.35) inset; }
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    .tabs { flex-direction: row; position: static; }
+    .tab { text-align: center; }
+  }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
   .chat-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; }
@@ -114,12 +121,14 @@
     <span id="headStatus" class="status">加载中…</span>
   </header>
 
+  <div class="layout">
   <nav class="tabs">
     <button type="button" class="tab active" data-tab="config">AI 配置</button>
     <button type="button" class="tab" data-tab="bots">Bot 管理</button>
     <button type="button" class="tab" data-tab="messages">Bot 消息</button>
   </nav>
 
+  <main class="content">
   <div id="tab-config" class="tab-panel active">
   <section class="card">
     <h2>AI 配置 <span id="configStatus" class="status">…</span></h2>
@@ -236,6 +245,8 @@
         <div class="chat-view" id="chatView"><div class="empty">选择左侧用户查看对话</div></div>
       </div>
     </section>
+  </div>
+  </main>
   </div>
 </div>
 

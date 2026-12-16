@@ -2,11 +2,7 @@ import fetch from 'node-fetch';
 import createDebug from 'debug';
 import fs from 'fs';
 import path from 'path';
-import {
-  huiyanAlbumsWithServerToken,
-  isDaQuanAlbum,
-  normalizeAlbumQuery,
-} from '../../services/huiyanApiService';
+import { findDaQuanAlbumsForAi } from '../../services/huiyanAlbumService';
 import AiConfig from '../../models/aiConfig';
 import { AI_PROVIDERS, normalizeProvider } from '../../services/aiProviders';
 import { formatBasePrice } from '../../services/supportService';
@@ -301,34 +297,12 @@ const MUNICIPALITIES = ['北京', '上海', '天津', '重庆'];
 async function fetchDaQuanItems(scope: AlbumScope): Promise<any[]> {
   const { province, city, area, tag } = scope;
   const tagLower = tag.toLowerCase();
-  const COUNT_PAGE_SIZE = 50;
-  const MAX_COUNT_PAGES = 20;
-  const collected: any[] = [];
-  for (let page = 1; page <= MAX_COUNT_PAGES; page++) {
-    const query = normalizeAlbumQuery({
-      creatorId: null,
-      province,
-      city,
-      area,
-      priceTag: 2,
-      workStatus: 1,
-      page: { size: COUNT_PAGE_SIZE, current: page },
-    });
-    const data = await huiyanAlbumsWithServerToken(query, {
-      filterDaQuan: false,
-    });
-    const rawItems: any[] = Array.isArray(data?.result?.items)
-      ? data.result.items
-      : [];
-    for (const it of rawItems) {
-      if (!isDaQuanAlbum(it)) continue;
-      if (tagLower && !albumMatchesTag(it, tagLower)) continue;
-      collected.push(it);
-    }
-    if (rawItems.length < COUNT_PAGE_SIZE) break;
-  }
-  collected.sort((a, b) => timeValue(b) - timeValue(a));
-  return collected;
+  const items = await findDaQuanAlbumsForAi({ province, city, area });
+  const filtered = tagLower
+    ? items.filter((it) => albumMatchesTag(it, tagLower))
+    : items;
+  filtered.sort((a, b) => timeValue(b) - timeValue(a));
+  return filtered;
 }
 
 function scopeKey(scope: AlbumScope): string {

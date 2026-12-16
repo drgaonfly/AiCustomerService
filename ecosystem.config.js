@@ -26,6 +26,28 @@ module.exports = {
       compress: true,
     },
 
+    // ── 汇言数据爬取定时任务（每分钟检查后台配置的每日开始时间） ──
+    {
+      name: 'hookup-scraper',
+      cwd: __dirname,
+      script: 'dist/tasks/scraper.js',
+      instances: 1,
+      autorestart: true,
+      watch: false,
+      max_memory_restart: '1G',
+      env: {
+        NODE_ENV: 'production',
+        DEBUG: 'cron*',
+      },
+      error_file: './logs/scraper-error.log',
+      out_file: './logs/scraper-out.log',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+      merge_logs: true,
+      max_size: '10M',
+      retain: 7,
+      compress: true,
+    },
+
     // ── Bot Webhook 注册（每小时 :30 重跑一次设置 Webhook） ───
     {
       name: 'hookup-bot',

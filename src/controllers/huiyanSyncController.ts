@@ -1,0 +1,125 @@
+import { Request, Response } from 'express';
+import HuiyanSyncRun from '../models/huiyanSyncRun';
+import { parsePriceTags } from '../models/huiyanSyncSetting';
+import {
+  getSyncSetting,
+  isSyncBusy,
+  requestStopSync,
+  runView,
+  saveSyncSetting,
+  startSyncRun,
+  SyncBusyError,
+} from '../services/huiyanSyncService';
+
+export async function getSyncState(_req: Request, res: Response) {
+  try {
+    const [config, docs] = await Promise.all([
+      getSyncSetting(),
+      HuiyanSyncRun.find({}).sort({ startedAt: -1 }).limit(20).lean(),
+    ]);
+    const history = docs.map((d: any) => runView(d));
+    const runningDoc = docs.find((d: any) => d.status === 'running');
+    const currentRun = runningDoc ? runView(runningDoc) : null;
+    const lastFinished = docs.find((d: any) => d.status !== 'running');
+    res.json({
+      success: true,
+      data: {
+        config,
+        running: Boolean(currentRun) || isSyncBusy(),
+        currentRun,
+        lastRun: lastFinished ? runView(lastFinished) : currentRun,
+        history,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `加载同步任务失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function updateSyncConfig(req: Request, res: Response) {
+  try {
+    const body = req.body || {};
+    const dailyTime = String(body.dailyTime ?? '').trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dailyTime)) {
+      res.status(400).json({
+        success: false,
+        message: '开始时间格式应为 HH:mm（例如 03:00）',
+      });
+      return;
+    }
+    const batchSize = Number(body.batchSize);
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+      res.status(400).json({
+        success: false,
+        message: '每批条数需为 1-50 的整数',
+      });
+      return;
+    }
+    const priceTags = parsePriceTags(
+      body.priceTags === undefined ? [2] : body.priceTags,
+    );
+    if (!priceTags.length) {
+      res.status(400).json({
+        success: false,
+        message: '请至少选择一个同步分类（大圈/中圈）',
+      });
+      return;
+    }
+    const config = await saveSyncSetting({
+      enabled: body.enabled !== false,
+      dailyTime,
+      batchSize,
+      priceTags,
+    });
+    res.json({ success: true, data: { config } });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `保存同步设置失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function triggerSync(_req: Request, res: Response) {
+  try {
+    const run = await startSyncRun('manual');
+    res.json({
+      success: true,
+      message: '同步任务已启动',
+      data: { run: runView(run) },
+    });
+  } catch (err: any) {
+    if (err instanceof SyncBusyError) {
+      res.status(409).json({ success: false, message: err.message });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      message: `启动同步任务失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function stopSync(_req: Request, res: Response) {
+  try {
+    if (!(await requestStopSync())) {
+      res.status(400).json({
+        success: false,
+        message: '当前没有正在运行的同步任务',
+      });
+      return;
+    }
+    res.json({
+      success: true,
+      message: '已请求停止，当前批次完成后停止',
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `停止同步任务失败：${err?.message || err}`,
+    });
+  }
+}

@@ -157,14 +157,15 @@ export function normalizeAlbumQuery(input: any): HuiyanAlbumQuery {
   const current = Math.max(Number(input?.page?.current) || 1, 1);
   const workStatusRaw = Number(input?.workStatus);
 
+  const rawPriceTag = Number(input?.priceTag);
+
   return {
     creatorId: nullable(input?.creatorId),
     province: str(input?.province),
     city: str(input?.city),
     area: str(input?.area),
     keyword: str(input?.keyword),
-    // 中圈暂未开放：所有查询强制只查大圈（priceTag=2）
-    priceTag: 2,
+    priceTag: rawPriceTag === 1 || rawPriceTag === 2 ? rawPriceTag : 2,
     workStatus: Number.isFinite(workStatusRaw) ? workStatusRaw : 1,
     page: { size, current },
   };

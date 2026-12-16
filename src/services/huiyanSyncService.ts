@@ -1,0 +1,516 @@
+import createDebug from 'debug';
+import HuiyanAlbum from '../models/huiyanAlbum';
+import HuiyanSyncSetting, {
+  normalizePriceTags,
+} from '../models/huiyanSyncSetting';
+import HuiyanSyncRun, {
+  HuiyanSyncStatus,
+  HuiyanSyncTrigger,
+} from '../models/huiyanSyncRun';
+import {
+  huiyanAlbumsWithServerToken,
+  normalizeAlbumQuery,
+} from './huiyanApiService';
+import { buildHuiyanAlbumDoc, matchesPriceTag } from './huiyanAlbumService';
+
+const debug = createDebug('service:huiyan-sync');
+
+const MAX_SYNC_PAGES = 500;
+const SYNC_BATCH_INTERVAL_MS = 3000;
+
+export interface SyncConfig {
+  enabled: boolean;
+  dailyTime: string;
+  batchSize: number;
+  priceTags: number[];
+  updatedAt?: Date | null;
+}
+
+const DEFAULT_SYNC_CONFIG: SyncConfig = {
+  enabled: true,
+  dailyTime: '03:00',
+  batchSize: 20,
+  priceTags: [2],
+};
+
+function clampInt(value: any, min: number, max: number, fallback: number) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(Math.floor(n), min), max);
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function getSyncSetting(): Promise<SyncConfig> {
+  const doc: any = await HuiyanSyncSetting.findOne({ key: 'default' }).lean();
+  if (!doc) return { ...DEFAULT_SYNC_CONFIG, updatedAt: null };
+  return {
+    enabled: doc.enabled !== false,
+    dailyTime: doc.dailyTime || DEFAULT_SYNC_CONFIG.dailyTime,
+    batchSize: clampInt(doc.batchSize, 1, 50, DEFAULT_SYNC_CONFIG.batchSize),
+    priceTags: normalizePriceTags(doc.priceTags),
+    updatedAt: doc.updatedAt || null,
+  };
+}
+
+export async function saveSyncSetting(input: {
+  enabled: boolean;
+  dailyTime: string;
+  batchSize: number;
+  priceTags: number[];
+}): Promise<SyncConfig> {
+  const priceTags = normalizePriceTags(input.priceTags);
+  const doc = await HuiyanSyncSetting.findOneAndUpdate(
+    { key: 'default' },
+    {
+      $set: {
+        enabled: input.enabled,
+        dailyTime: input.dailyTime,
+        batchSize: input.batchSize,
+        priceTags,
+      },
+      $setOnInsert: { key: 'default' },
+    },
+    { new: true, upsert: true, setDefaultsOnInsert: true },
+  ).lean();
+  const saved: any = doc;
+  return {
+    enabled: saved.enabled !== false,
+    dailyTime: saved.dailyTime || DEFAULT_SYNC_CONFIG.dailyTime,
+    batchSize: clampInt(saved.batchSize, 1, 50, DEFAULT_SYNC_CONFIG.batchSize),
+    priceTags: normalizePriceTags(saved.priceTags),
+    updatedAt: saved.updatedAt || null,
+  };
+}
+
+export class SyncBusyError extends Error {
+  constructor(message = '已有同步任务正在运行') {
+    super(message);
+    this.name = 'SyncBusyError';
+  }
+}
+
+let busy = false;
+
+export function isSyncBusy(): boolean {
+  return busy;
+}
+
+export async function requestStopSync(): Promise<boolean> {
+  const running: any = await HuiyanSyncRun.findOne({ status: 'running' })
+    .select('_id')
+    .lean();
+  if (!running) return false;
+  const res = await HuiyanSyncRun.updateOne(
+    { _id: running._id, status: 'running' },
+    { $set: { stopRequested: true } },
+  );
+  return (res.matchedCount ?? res.modifiedCount ?? 0) > 0;
+}
+
+async function updateRunSafe(runId: string, patch: any) {
+  try {
+    await HuiyanSyncRun.findByIdAndUpdate(runId, { $set: patch });
+  } catch (err: any) {
+    debug('更新同步任务进度失败: %s', err?.message || err);
+  }
+}
+
+export async function cleanupStaleSyncRuns() {
+  const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+  await HuiyanSyncRun.updateMany(
+    {
+      status: 'running',
+      $or: [
+        { lastBatchAt: { $lt: staleBefore } },
+        { lastBatchAt: { $exists: false }, startedAt: { $lt: staleBefore } },
+      ],
+    },
+    {
+      $set: {
+        status: 'failed',
+        error: '任务超时中断',
+        finishedAt: new Date(),
+        stopRequested: false,
+      },
+    },
+  );
+}
+
+function estimateEndAt(
+  startedMs: number,
+  current: number,
+  total: number,
+): Date | undefined {
+  if (total <= 0 || current <= 0) return undefined;
+  const elapsed = Date.now() - startedMs;
+  if (elapsed <= 0) return undefined;
+  const remaining = Math.max(0, total - current);
+  return new Date(Date.now() + (elapsed / current) * remaining);
+}
+
+async function isStopRequested(runId: string): Promise<boolean> {
+  try {
+    const doc: any = await HuiyanSyncRun.findById(runId)
+      .select('status stopRequested')
+      .lean();
+    if (!doc) return true;
+    return doc.stopRequested === true || doc.status !== 'running';
+  } catch (err: any) {
+    debug('检查停止标记失败: %s', err?.message || err);
+    return false;
+  }
+}
+
+async function waitWithStop(runId: string, ms: number): Promise<boolean> {
+  let left = Math.max(0, ms);
+  while (left > 0) {
+    if (await isStopRequested(runId)) return false;
+    const step = Math.min(left, 1000);
+    await sleep(step);
+    left -= step;
+  }
+  return !(await isStopRequested(runId));
+}
+
+interface RunStats {
+  current: number;
+  total: number;
+  page: number;
+  totalPages: number;
+  saved: number;
+  removed: number;
+  skipped: number;
+  batches: number;
+}
+
+async function finishStopped(
+  runId: string,
+  startedMs: number,
+  stats: RunStats,
+) {
+  const finishedAt = new Date();
+  await updateRunSafe(runId, {
+    status: 'stopped' as HuiyanSyncStatus,
+    ...stats,
+    finishedAt,
+    durationMs: finishedAt.getTime() - startedMs,
+    stopRequested: false,
+  });
+  console.log(
+    `[huiyan-sync] run=${runId} 已停止，进度 ${stats.current}/${
+      stats.total || stats.current
+    }`,
+  );
+}
+
+function priceTagLabel(tag: number) {
+  return tag === 1 ? '中圈' : '大圈';
+}
+
+async function executeSync(runId: string, cfg: SyncConfig) {
+  const startedMs = Date.now();
+  const selectedTags = cfg.priceTags?.length ? cfg.priceTags : [2];
+  let current = 0;
+  let total = 0;
+  let page = 1;
+  let totalPages = 0;
+  let saved = 0;
+  let removed = 0;
+  let skipped = 0;
+  let batches = 0;
+
+  const stats = (): RunStats => ({
+    current,
+    total,
+    page,
+    totalPages,
+    saved,
+    removed,
+    skipped,
+    batches,
+  });
+
+  try {
+    for (let tagIndex = 0; tagIndex < selectedTags.length; tagIndex += 1) {
+      const tag = selectedTags[tagIndex];
+      let tagPage = 1;
+
+      while (tagPage <= MAX_SYNC_PAGES) {
+        if (await isStopRequested(runId)) {
+          await finishStopped(runId, startedMs, stats());
+          return;
+        }
+
+        const query = normalizeAlbumQuery({
+          creatorId: null,
+          province: '',
+          city: '',
+          area: '',
+          keyword: '',
+          priceTag: tag,
+          workStatus: 1,
+          page: { size: cfg.batchSize, current: tagPage },
+        });
+        const data = await huiyanAlbumsWithServerToken(query, {
+          filterDaQuan: false,
+        });
+        if (String(data?.code) !== '200' && !data?.result) {
+          throw new Error(data?.msg || data?.message || '汇言接口返回异常');
+        }
+
+        const rawItems: any[] = Array.isArray(data?.result?.items)
+          ? data.result.items
+          : [];
+        const apiTotal = Number(data?.result?.total);
+        if (tagPage === 1 && Number.isFinite(apiTotal) && apiTotal > 0) {
+          total += apiTotal;
+          totalPages += Math.ceil(apiTotal / cfg.batchSize);
+          await updateRunSafe(runId, { total, totalPages });
+        }
+
+        if (!rawItems.length) break;
+
+        const matched = rawItems.filter((it) => matchesPriceTag(it, tag));
+        skipped += rawItems.length - matched.length;
+        const now = new Date();
+        const docs = matched
+          .map((it) => buildHuiyanAlbumDoc(it, runId, now, tag))
+          .filter(Boolean) as any[];
+        if (docs.length) {
+          await HuiyanAlbum.bulkWrite(
+            docs.map((doc) => ({
+              updateOne: {
+                filter: { albumId: doc.albumId },
+                update: {
+                  $set: doc,
+                  $setOnInsert: { firstSeenAt: now },
+                },
+                upsert: true,
+              },
+            })),
+            { ordered: false },
+          );
+          saved += docs.length;
+        }
+
+        current += rawItems.length;
+        page = tagPage;
+        batches += 1;
+        const estimatedEndAt = estimateEndAt(startedMs, current, total);
+        await updateRunSafe(runId, {
+          current,
+          total,
+          page,
+          totalPages,
+          saved,
+          skipped,
+          batches,
+          lastBatchAt: now,
+          ...(estimatedEndAt ? { estimatedEndAt } : {}),
+        });
+        console.log(
+          `[huiyan-sync] run=${runId} ${priceTagLabel(
+            tag,
+          )}第 ${tagPage} 页完成，进度 ${current}/${
+            total || current
+          }，本批保存 ${docs.length} 条`,
+        );
+
+        if (rawItems.length < cfg.batchSize) break;
+        tagPage += 1;
+        if (tagPage > MAX_SYNC_PAGES) {
+          throw new Error(`超过最大页数限制（${MAX_SYNC_PAGES}）`);
+        }
+        const shouldContinue = await waitWithStop(
+          runId,
+          SYNC_BATCH_INTERVAL_MS,
+        );
+        if (!shouldContinue) {
+          await finishStopped(runId, startedMs, stats());
+          return;
+        }
+      }
+
+      if (tagIndex < selectedTags.length - 1) {
+        const shouldContinue = await waitWithStop(
+          runId,
+          SYNC_BATCH_INTERVAL_MS,
+        );
+        if (!shouldContinue) {
+          await finishStopped(runId, startedMs, stats());
+          return;
+        }
+      }
+    }
+
+    if (await isStopRequested(runId)) {
+      await finishStopped(runId, startedMs, stats());
+      return;
+    }
+
+    if (saved > 0) {
+      const del = await HuiyanAlbum.deleteMany({
+        lastSyncRunId: { $ne: runId },
+      });
+      removed = del.deletedCount || 0;
+    }
+
+    const finishedAt = new Date();
+    const finalTotal = current;
+    await updateRunSafe(runId, {
+      status: 'success' as HuiyanSyncStatus,
+      current,
+      total: finalTotal,
+      page,
+      totalPages: totalPages || page,
+      saved,
+      removed,
+      skipped,
+      batches,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedMs,
+      estimatedEndAt: finishedAt,
+      stopRequested: false,
+    });
+    console.log(
+      `[huiyan-sync] run=${runId} 同步完成，共 ${current} 条，保存 ${saved} 条，清理 ${removed} 条`,
+    );
+  } catch (err: any) {
+    const finishedAt = new Date();
+    const message = String(err?.message || err);
+    await updateRunSafe(runId, {
+      status: 'failed' as HuiyanSyncStatus,
+      current,
+      total: total || current,
+      page,
+      totalPages,
+      saved,
+      removed,
+      skipped,
+      batches,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedMs,
+      error: message,
+      stopRequested: false,
+    });
+    console.error(`[huiyan-sync] run=${runId} 同步失败: ${message}`);
+  }
+}
+
+export async function startSyncRun(
+  trigger: HuiyanSyncTrigger,
+  scheduleDate?: string,
+) {
+  if (busy) throw new SyncBusyError();
+  busy = true;
+
+  try {
+    await cleanupStaleSyncRuns();
+    if (await HuiyanSyncRun.exists({ status: 'running' })) {
+      throw new SyncBusyError();
+    }
+
+    const cfg = await getSyncSetting();
+    let run: any;
+    try {
+      run = await HuiyanSyncRun.create({
+        trigger,
+        status: 'running',
+        current: 0,
+        total: 0,
+        page: 1,
+        totalPages: 0,
+        saved: 0,
+        removed: 0,
+        skipped: 0,
+        batches: 0,
+        startedAt: new Date(),
+        lastBatchAt: new Date(),
+        stopRequested: false,
+        ...(scheduleDate ? { scheduleDate } : {}),
+      });
+    } catch (err: any) {
+      if (err?.code === 11000) throw new SyncBusyError();
+      throw err;
+    }
+
+    const runId = String(run._id);
+    executeSync(runId, cfg)
+      .catch((err: any) => {
+        console.error(
+          `[huiyan-sync] run=${runId} 执行异常:`,
+          err?.message || err,
+        );
+      })
+      .finally(() => {
+        busy = false;
+      });
+    return run.toObject ? run.toObject() : run;
+  } catch (err) {
+    busy = false;
+    throw err;
+  }
+}
+
+export function runView(run: any) {
+  const startedMs = run?.startedAt
+    ? new Date(run.startedAt).getTime()
+    : Date.now();
+  const finishedMs = run?.finishedAt
+    ? new Date(run.finishedAt).getTime()
+    : Date.now();
+  const elapsedMs = Math.max(0, finishedMs - startedMs);
+  const total = Number(run?.total) || 0;
+  const current = Number(run?.current) || 0;
+  const status = (run?.status || 'running') as HuiyanSyncStatus;
+
+  let percent = 0;
+  if (status === 'success') percent = 100;
+  else if (total > 0)
+    percent = Math.min(100, Math.round((current / total) * 100));
+
+  let estimatedEndAt: string | null = run?.estimatedEndAt
+    ? new Date(run.estimatedEndAt).toISOString()
+    : null;
+  let remainingMs: number | null = null;
+  if (status === 'running') {
+    if (estimatedEndAt) {
+      remainingMs = Math.max(
+        0,
+        new Date(estimatedEndAt).getTime() - Date.now(),
+      );
+    } else if (total > 0 && current > 0 && elapsedMs > 0) {
+      remainingMs = Math.round(
+        (elapsedMs / current) * Math.max(0, total - current),
+      );
+      estimatedEndAt = new Date(Date.now() + remainingMs).toISOString();
+    }
+  }
+
+  return {
+    id: String(run?._id || ''),
+    trigger: run?.trigger || 'manual',
+    status,
+    current,
+    total,
+    page: Number(run?.page) || 0,
+    totalPages: Number(run?.totalPages) || 0,
+    saved: Number(run?.saved) || 0,
+    removed: Number(run?.removed) || 0,
+    skipped: Number(run?.skipped) || 0,
+    batches: Number(run?.batches) || 0,
+    percent,
+    elapsedMs,
+    remainingMs,
+    estimatedEndAt,
+    startedAt: run?.startedAt || null,
+    finishedAt: run?.finishedAt || null,
+    lastBatchAt: run?.lastBatchAt || null,
+    durationMs: run?.durationMs ?? null,
+    error: run?.error || null,
+    scheduleDate: run?.scheduleDate || null,
+  };
+}

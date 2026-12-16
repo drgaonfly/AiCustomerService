@@ -21,7 +21,7 @@
   .row { margin-bottom: 14px; }
   .row:last-child { margin-bottom: 0; }
   label.f { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
-  input[type=text], input[type=password], select, textarea {
+  input[type=text], input[type=password], input[type=number], input[type=time], select, textarea {
     width: 100%; background: var(--card2); border: 1px solid var(--line); color: var(--text);
     border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; outline: none;
   }
@@ -112,6 +112,26 @@
   .msg-row.bot .msg-bubble { background: rgba(201,149,71,.16); border: 1px solid rgba(233,184,114,.35); border-bottom-right-radius: 4px; }
   .msg-meta { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 6px; align-items: center; }
   .msg-kind { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+  .status.running { color: var(--gold); border-color: rgba(233,184,114,.4); background: var(--gold-soft); }
+  .progress { height: 10px; background: var(--card2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+  .progress i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #d8a455, #f2d49b); transition: width .25s ease; }
+  .sync-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .sync-num { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sync-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sync-actions button { padding: 6px 12px; font-size: 12.5px; }
+  .tag-checks { display: flex; gap: 10px; flex-wrap: wrap; }
+  .tag-check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; font-size: 13.5px; user-select: none; }
+  .tag-check input { accent-color: #c99547; width: 16px; height: 16px; }
+  .run-list { display: grid; gap: 8px; }
+  .run-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; }
+  .run-item .run-main { min-width: 0; }
+  .run-item .run-title { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .run-item .run-sub { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+  .run-item .run-right { text-align: right; color: var(--muted); font-size: 11.5px; flex: 0 0 auto; }
+  @media (max-width: 620px) {
+    .run-item { flex-direction: column; align-items: flex-start; }
+    .run-item .run-right { text-align: left; }
+  }
 </style>
 </head>
 <body>
@@ -125,7 +145,8 @@
   <nav class="tabs">
     <button type="button" class="tab active" data-tab="config">AI 配置</button>
     <button type="button" class="tab" data-tab="bots">Bot 管理</button>
-    <button type="button" class="tab" data-tab="messages">Bot 消息</button>
+    <button type="button" class="tab" data-tab="sync">爬取任务</button>
+    <button type="button" class="tab" data-tab="messages">聊天消息</button>
   </nav>
 
   <main class="content">
@@ -234,7 +255,7 @@
 
   <div id="tab-messages" class="tab-panel">
     <section class="card">
-      <h2>Bot 消息
+      <h2>聊天消息
         <span>
           <button type="button" id="refreshMessages" style="padding:6px 12px;font-size:12.5px">刷新</button>
         </span>
@@ -244,6 +265,71 @@
         <div class="user-list" id="userList"><div class="empty">暂无消息</div></div>
         <div class="chat-view" id="chatView"><div class="empty">选择左侧用户查看对话</div></div>
       </div>
+    </section>
+  </div>
+  <div id="tab-sync" class="tab-panel">
+    <section class="card">
+      <h2>爬取任务管理
+        <span class="sync-actions">
+          <span id="syncBadge" class="status">…</span>
+          <button type="button" id="refreshSync">刷新</button>
+        </span>
+      </h2>
+      <div class="switch-row">
+        <div>
+          <div style="font-weight:600">启用每日定时同步</div>
+          <div class="hint" style="margin-top:2px">每天在指定时间（北京时间）自动抓取所选分类数据并写入数据库</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="syncEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="grid2">
+        <div class="row">
+          <label class="f" for="syncDailyTime">每天开始时间（北京时间）</label>
+          <input type="time" id="syncDailyTime" />
+        </div>
+        <div class="row">
+          <label class="f" for="syncBatchSize">每批抓取条数（1-50）</label>
+          <input type="number" id="syncBatchSize" min="1" max="50" step="1" />
+          <div class="hint">每批保存完成后自动间隔 3 秒再抓下一批</div>
+        </div>
+      </div>
+      <div class="row">
+        <label class="f">同步分类（priceTag，可多选）</label>
+        <div class="tag-checks" id="syncPriceTags">
+          <label class="tag-check"><input type="checkbox" value="2" /> 大圈</label>
+          <label class="tag-check"><input type="checkbox" value="1" /> 中圈</label>
+        </div>
+        <div class="hint" style="line-height:1.6">勾选的分类会同步到本地数据库；完整同步结束后会清理本次未同步的旧数据。</div>
+      </div>
+      <div class="foot">
+        <button type="button" class="gold" id="saveSync">保存设置</button>
+        <span class="hint" id="syncConfigHint"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>任务进度
+        <span class="sync-actions">
+          <button type="button" id="runSync">立即同步</button>
+          <button type="button" class="danger" id="stopSync" hidden>停止任务</button>
+        </span>
+      </h2>
+      <div class="progress"><i id="syncBar"></i></div>
+      <div class="sync-head">
+        <span id="syncTaskState" class="status">暂无任务</span>
+        <span id="syncProgressNum" class="sync-num">0 / 0</span>
+      </div>
+      <div class="stats" id="syncStats"></div>
+      <div class="hint" id="syncTaskHint"></div>
+      <div class="now warn" id="syncError" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>最近任务</h2>
+      <div class="run-list" id="syncRuns"><div class="empty">加载中…</div></div>
     </section>
   </div>
   </main>
@@ -610,6 +696,270 @@ async function runBotAction(id, action) {
   }
 }
 
+let syncDirty = false;
+const SYNC_STATUS_LABEL = { running: "同步中", success: "已完成", failed: "失败", stopped: "已停止" };
+const SYNC_STATUS_CLS = { running: "running", success: "on", failed: "off", stopped: "" };
+
+function fmtDuration(ms) {
+  if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return "-";
+  const s = Math.max(0, Math.round(Number(ms) / 1000));
+  if (s < 60) return `${s} 秒`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m < 60) return `${m} 分 ${r} 秒`;
+  const h = Math.floor(m / 60);
+  return `${h} 小时 ${m % 60} 分`;
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function fmtSyncClock(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "-";
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return `今天 ${hm}`;
+  return `${d.getMonth() + 1}-${pad(d.getDate())} ${hm}`;
+}
+
+function setSyncBadge(el, status) {
+  const st = status || "";
+  el.className = "status " + (SYNC_STATUS_CLS[st] || "");
+  el.innerHTML = `<span class="dot"></span>${esc(SYNC_STATUS_LABEL[st] || "暂无任务")}`;
+}
+
+function renderSyncRuns(history) {
+  const list = Array.isArray(history) ? history : [];
+  if (!list.length) {
+    $("syncRuns").innerHTML = `<div class="empty">暂无任务记录</div>`;
+    return;
+  }
+  $("syncRuns").innerHTML = list
+    .map((r) => {
+      const total = Number(r.total) || 0;
+      const current = Number(r.current) || 0;
+      const prog = total > 0 ? `${current} / ${total}` : `${current}`;
+      const label = SYNC_STATUS_LABEL[r.status] || r.status;
+      const pct = total > 0
+        ? `${Math.min(100, Math.round((current / total) * 100))}%`
+        : (r.status === "success" ? "100%" : "-");
+      const subParts = [
+        `进度 ${prog}`,
+        `保存 ${r.saved ?? 0}`,
+        r.removed ? `清理 ${r.removed}` : "",
+        `耗时 ${fmtDuration(r.durationMs ?? r.elapsedMs)}`,
+        r.trigger === "schedule" ? "定时" : "手动",
+      ].filter(Boolean);
+      return `<div class="run-item">
+        <div class="run-main">
+          <div class="run-title">
+            <span class="status ${SYNC_STATUS_CLS[r.status] || ""}"><span class="dot"></span>${esc(label)}</span>
+            <span>${esc(fmtDateTime(r.startedAt))}</span>
+          </div>
+          <div class="run-sub">${esc(subParts.join(" · "))}${r.error ? ` · ${esc(r.error)}` : ""}</div>
+        </div>
+        <div class="run-right">${esc(pct)}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderSync(data) {
+  const cfg = data.config || {};
+  if (!syncDirty) {
+    $("syncEnabled").checked = cfg.enabled !== false;
+    $("syncDailyTime").value = cfg.dailyTime || "03:00";
+    $("syncBatchSize").value = cfg.batchSize ?? 20;
+    const selectedTags = new Set((Array.isArray(cfg.priceTags) ? cfg.priceTags : [2]).map(Number));
+    $("syncPriceTags").querySelectorAll("input[type=checkbox]").forEach((cb) => {
+      cb.checked = selectedTags.has(Number(cb.value));
+    });
+  }
+  $("syncConfigHint").textContent = cfg.updatedAt
+    ? `上次保存：${fmtTime(cfg.updatedAt)}`
+    : "使用默认设置，保存后生效";
+
+  const running = Boolean(data.running);
+  const task = data.currentRun || data.lastRun || null;
+  $("runSync").disabled = running;
+  $("runSync").textContent = running ? "同步中…" : "立即同步";
+  $("stopSync").hidden = !running;
+
+  renderSyncRuns(data.history || []);
+
+  if (!task) {
+    setSyncBadge($("syncBadge"), "");
+    setSyncBadge($("syncTaskState"), "");
+    $("syncBar").style.width = "0%";
+    $("syncProgressNum").textContent = "0 / 0";
+    $("syncStats").innerHTML = "";
+    $("syncTaskHint").textContent = "暂无同步任务，可点击「立即同步」开始";
+    $("syncError").hidden = true;
+    return;
+  }
+
+  setSyncBadge($("syncBadge"), task.status);
+  setSyncBadge($("syncTaskState"), task.status);
+
+  const total = Number(task.total) || 0;
+  const current = Number(task.current) || 0;
+  const percent = task.status === "success"
+    ? 100
+    : total > 0
+      ? Math.min(100, Math.max(0, Math.round((current / total) * 100)))
+      : 0;
+  $("syncBar").style.width = `${percent}%`;
+  $("syncProgressNum").textContent = total > 0
+    ? `${current} / ${total}`
+    : `${current} / …`;
+
+  const statParts = [];
+  statParts.push(`<span class="stat">已保存<b>${task.saved ?? 0}</b></span>`);
+  statParts.push(`<span class="stat">批次<b>${task.batches ?? 0}</b></span>`);
+  if (Number(task.page) > 0) {
+    statParts.push(`<span class="stat">当前页<b>${task.page}${task.totalPages ? ` / ${task.totalPages}` : ""}</b></span>`);
+  }
+  if (Number(task.removed) > 0) {
+    statParts.push(`<span class="stat">清理旧数据<b>${task.removed}</b></span>`);
+  }
+  if (Number(task.skipped) > 0) {
+    statParts.push(`<span class="stat">跳过未选分类/异常<b>${task.skipped}</b></span>`);
+  }
+  statParts.push(`<span class="stat">触发<b>${task.trigger === "schedule" ? "定时" : "手动"}</b></span>`);
+  if (task.status === "running") {
+    statParts.push(`<span class="stat">已耗时<b>${esc(fmtDuration(task.elapsedMs))}</b></span>`);
+    if (task.remainingMs !== null && task.remainingMs !== undefined) {
+      statParts.push(`<span class="stat">预计剩余<b>${esc(fmtDuration(task.remainingMs))}</b></span>`);
+    }
+    if (task.estimatedEndAt) {
+      statParts.push(`<span class="stat">预计完成<b>${esc(fmtSyncClock(task.estimatedEndAt))}</b></span>`);
+    }
+  } else if (task.startedAt) {
+    statParts.push(`<span class="stat">耗时<b>${esc(fmtDuration(task.durationMs ?? task.elapsedMs))}</b></span>`);
+    if (task.finishedAt) {
+      statParts.push(`<span class="stat">完成于<b>${esc(fmtDateTime(task.finishedAt))}</b></span>`);
+    }
+  }
+  $("syncStats").innerHTML = statParts.join("");
+
+  let hint = "";
+  if (task.status === "running") {
+    hint = total > 0
+      ? `正在分批抓取并保存，平台返回总数 ${total}；实际抓取数可能少于该数值，完成后会按实际结果更新进度。`
+      : "正在连接平台获取任务信息…";
+  } else if (task.status === "success") {
+    hint = `同步完成，共抓取 ${current} 条，保存 ${task.saved ?? 0} 条${Number(task.removed) > 0 ? `，清理下架数据 ${task.removed} 条` : ""}。`;
+  } else if (task.status === "stopped") {
+    hint = `任务已停止，已保存 ${task.saved ?? 0} 条，已保存的数据不受影响。`;
+  } else if (task.status === "failed") {
+    hint = `任务失败，已保存的数据不受影响；可稍后重试。`;
+  }
+  $("syncTaskHint").textContent = hint;
+
+  const errBox = $("syncError");
+  if (task.error) {
+    errBox.hidden = false;
+    errBox.textContent = `错误：${task.error}`;
+  } else {
+    errBox.hidden = true;
+    errBox.textContent = "";
+  }
+}
+
+async function loadSync() {
+  try {
+    const res = await fetch("/api/admin/ai/sync");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    renderSync(payload.data);
+  } catch (err) {
+    $("syncTaskHint").textContent = err?.message || "加载同步状态失败";
+  }
+}
+
+async function saveSyncSetting() {
+  const dailyTime = $("syncDailyTime").value.trim();
+  const batchSize = Number($("syncBatchSize").value);
+  const priceTags = [...$("syncPriceTags").querySelectorAll("input[type=checkbox]")]
+    .filter((cb) => cb.checked)
+    .map((cb) => Number(cb.value));
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dailyTime)) {
+    toast("请选择每天开始时间");
+    return;
+  }
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+    toast("每批条数需为 1-50 的整数");
+    return;
+  }
+  if (!priceTags.length) {
+    toast("请至少选择一个同步分类");
+    return;
+  }
+  const btn = $("saveSync");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/ai/sync/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: $("syncEnabled").checked,
+        dailyTime,
+        batchSize,
+        priceTags,
+      }),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    syncDirty = false;
+    toast("同步设置已保存");
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "保存失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runSyncNow() {
+  const btn = $("runSync");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/ai/sync/run", { method: "POST" });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "启动失败");
+    toast(payload.message || "同步任务已启动");
+    syncDirty = false;
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "启动同步失败");
+    btn.disabled = false;
+  }
+}
+
+async function stopSyncTask() {
+  if (!confirm("确定停止当前同步任务吗？已保存的数据不受影响。")) return;
+  const btn = $("stopSync");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/ai/sync/stop", { method: "POST" });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "停止失败");
+    toast(payload.message || "已请求停止");
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "停止失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 $("save").addEventListener("click", saveConfig);
 $("toggleKey").addEventListener("click", () => {
   const input = $("apiKey");
@@ -669,6 +1019,15 @@ $("newBotUserName").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addBot();
 });
 $("refreshModels").addEventListener("click", fetchModels);
+$("refreshSync").addEventListener("click", loadSync);
+$("saveSync").addEventListener("click", saveSyncSetting);
+$("runSync").addEventListener("click", runSyncNow);
+$("stopSync").addEventListener("click", stopSyncTask);
+["syncEnabled", "syncDailyTime", "syncBatchSize"].forEach((id) => {
+  $(id).addEventListener("input", () => { syncDirty = true; });
+  $(id).addEventListener("change", () => { syncDirty = true; });
+});
+$("syncPriceTags").addEventListener("change", () => { syncDirty = true; });
 $("enabled").addEventListener("change", () => {
   // 开关单独保存，避免用户忘记点保存
   saveConfig();
@@ -780,6 +1139,7 @@ function switchTab(name) {
   });
   if (name === "messages") loadMessages();
   if (name === "bots") loadBots();
+  if (name === "sync") loadSync();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -796,11 +1156,15 @@ $("refreshMessages").addEventListener("click", loadMessages);
 
 loadConfig().then(fetchModels);
 loadBots();
+loadSync();
 setInterval(() => {
   loadBots();
   if (!dirty) loadConfig();
   if (activeTab === "messages") loadMessages();
 }, 15000);
+setInterval(() => {
+  if (activeTab === "sync") loadSync();
+}, 2000);
 </script>
 </body>
 </html>

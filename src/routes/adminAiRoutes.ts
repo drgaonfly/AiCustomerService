@@ -10,6 +10,12 @@ import {
   listModels,
   listChatMessages,
 } from '../controllers/adminAiController';
+import {
+  getSyncState,
+  updateSyncConfig,
+  triggerSync,
+  stopSync,
+} from '../controllers/huiyanSyncController';
 
 const router = express.Router();
 
@@ -22,5 +28,9 @@ router.post('/bots/:id/stop', stopAdminBot);
 router.delete('/bots/:id', deleteAdminBot);
 router.get('/models', listModels);
 router.get('/messages', listChatMessages);
+router.get('/sync', getSyncState);
+router.put('/sync/config', updateSyncConfig);
+router.post('/sync/run', triggerSync);
+router.post('/sync/stop', stopSync);
 
 export default router;

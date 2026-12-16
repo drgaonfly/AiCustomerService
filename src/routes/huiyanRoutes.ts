@@ -11,7 +11,7 @@ const wrap =
       const status =
         err instanceof HuiyanHttpError
           ? Math.min(Math.max(err.status, 400), 599)
-          : 502;
+          : 500;
       res.status(status).json({
         success: false,
         message: err?.message || '汇言接口调用失败',

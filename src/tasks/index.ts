@@ -4,7 +4,7 @@
  * 负责原有通用定时任务：
  *   - 每小时整点   updateBotExpiration    检查并标记过期 bot
  *   - 每天 09:00   notifyBotExpiration    提前 3 天通知 bot 即将过期
- *   - 每小时 :30   sendGroupMessages      群发消息
+ *   - 每小时 :30   sendGroupMessages      群发消息（暂未启用）
  */
 
 import cron from 'node-cron';

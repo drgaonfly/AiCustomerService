@@ -7,8 +7,6 @@ import {
   requestStopSync,
   runView,
   saveSyncSetting,
-  startSyncRun,
-  SyncBusyError,
 } from '../services/huiyanSyncService';
 
 export async function getSyncState(_req: Request, res: Response) {
@@ -93,26 +91,6 @@ export async function updateSyncConfig(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `保存同步设置失败：${err?.message || err}`,
-    });
-  }
-}
-
-export async function triggerSync(_req: Request, res: Response) {
-  try {
-    const run = await startSyncRun('manual');
-    res.json({
-      success: true,
-      message: '同步任务已启动',
-      data: { run: runView(run) },
-    });
-  } catch (err: any) {
-    if (err instanceof SyncBusyError) {
-      res.status(409).json({ success: false, message: err.message });
-      return;
-    }
-    res.status(500).json({
-      success: false,
-      message: `启动同步任务失败：${err?.message || err}`,
     });
   }
 }

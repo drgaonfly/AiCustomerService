@@ -13,7 +13,6 @@ import {
 import {
   getSyncState,
   updateSyncConfig,
-  triggerSync,
   stopSync,
 } from '../controllers/huiyanSyncController';
 import { getAnalytics } from '../controllers/huiyanAnalyticsController';
@@ -31,7 +30,6 @@ router.get('/models', listModels);
 router.get('/messages', listChatMessages);
 router.get('/sync', getSyncState);
 router.put('/sync/config', updateSyncConfig);
-router.post('/sync/run', triggerSync);
 router.post('/sync/stop', stopSync);
 router.get('/analytics', getAnalytics);
 

@@ -450,8 +450,6 @@ function renderSync(data) {
 
   const running = Boolean(data.running);
   const task = data.currentRun || data.lastRun || null;
-  $("runSync").disabled = running;
-  $("runSync").textContent = running ? "同步中…" : "立即同步";
   $("stopSync").hidden = !running;
 
   renderSyncRuns(data.history || []);
@@ -462,7 +460,7 @@ function renderSync(data) {
     $("syncBar").style.width = "0%";
     $("syncProgressNum").textContent = "0 / 0";
     $("syncStats").innerHTML = "";
-    $("syncTaskHint").textContent = "暂无同步任务，可点击「立即同步」开始";
+    $("syncTaskHint").textContent = "暂无同步任务，等待每日定时执行";
     $("syncError").hidden = true;
     return;
   }
@@ -597,22 +595,6 @@ async function saveSyncSetting() {
   }
 }
 
-async function runSyncNow() {
-  const btn = $("runSync");
-  btn.disabled = true;
-  try {
-    const res = await fetch("/api/admin/ai/sync/run", { method: "POST" });
-    const payload = await res.json();
-    if (!res.ok || !payload.success) throw new Error(payload.message || "启动失败");
-    toast(payload.message || "同步任务已启动");
-    syncDirty = false;
-    await loadSync();
-  } catch (err) {
-    toast(err?.message || "启动同步失败");
-    btn.disabled = false;
-  }
-}
-
 async function stopSyncTask() {
   if (!confirm("确定停止当前同步任务吗？已保存的数据不受影响。")) return;
   const btn = $("stopSync");
@@ -691,7 +673,6 @@ $("newBotUserName").addEventListener("keydown", (e) => {
 $("refreshModels").addEventListener("click", fetchModels);
 $("refreshSync").addEventListener("click", loadSync);
 $("saveSync").addEventListener("click", saveSyncSetting);
-$("runSync").addEventListener("click", runSyncNow);
 $("stopSync").addEventListener("click", stopSyncTask);
 ["syncEnabled", "syncDailyTime", "syncBatchSize", "syncIntervalSec"].forEach((id) => {
   $(id).addEventListener("input", () => { syncDirty = true; });

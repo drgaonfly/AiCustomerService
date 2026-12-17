@@ -13,70 +13,29 @@
       background: var(--tg-theme-bg-color, #fff);
       color: var(--tg-theme-text-color, #000);
       padding: 16px;
-      /* 底部导航 + 主按钮各留空间 */
       padding-bottom: 130px;
       font-size: 15px;
     }
 
     h2 { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
 
-    .back-btn {
-      display: inline-flex; align-items: center; gap: 4px;
-      margin-bottom: 14px; padding: 7px 12px; border-radius: 10px;
-      border: 1px solid var(--tg-theme-hint-color, #ccc);
-      background: transparent; color: var(--tg-theme-text-color, #000);
-      font-size: 13px; font-weight: 500; cursor: pointer;
-    }
-    .back-btn:active { opacity: .7; }
-
-    .support-card {
+    /* ── 卡片 ── */
+    .card {
       background: var(--tg-theme-secondary-bg-color, #f5f5f5);
-      border-radius: 12px; padding: 12px 14px; margin-bottom: 18px;
+      border-radius: 14px; padding: 14px; margin-bottom: 14px;
     }
+    .card-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .card-desc { font-size: 12px; color: var(--tg-theme-hint-color, #888); line-height: 1.5; margin-bottom: 12px; }
 
-    /* ── 顶部 Tab（启动信息内部子页） ── */
-    .tabs {
-      display: flex;
-      border-bottom: 1px solid var(--tg-theme-hint-color, #ccc);
-      margin-bottom: 18px;
+    .section-divider {
+      height: 1px; background: var(--tg-theme-hint-color, #ddd);
+      opacity: .35; margin: 16px 0;
     }
-    .tab {
-      flex: 1; padding: 10px 0; text-align: center; cursor: pointer;
-      font-size: 14px; color: var(--tg-theme-hint-color, #999);
-      border-bottom: 2px solid transparent; transition: all .2s;
+    .section-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
     }
-    .tab.active {
-      color: var(--tg-theme-button-color, #2481cc);
-      border-bottom-color: var(--tg-theme-button-color, #2481cc);
-      font-weight: 600;
-    }
-
-    .panel { display: none; }
-    .panel.active { display: block; }
-
-    /* ── 底部主导航 ── */
-    .bottom-nav {
-      position: fixed;
-      bottom: 0; left: 0; right: 0;
-      height: 56px;
-      background: var(--tg-theme-bg-color, #fff);
-      border-top: 1px solid var(--tg-theme-hint-color, #e0e0e0);
-      display: flex;
-      z-index: 100;
-    }
-    .nav-item {
-      flex: 1;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 3px; cursor: pointer; font-size: 11px;
-      color: var(--tg-theme-hint-color, #999);
-      transition: color .2s;
-    }
-    .nav-item.active { color: var(--tg-theme-button-color, #2481cc); }
-    .nav-item svg { width: 22px; height: 22px; }
-
-    /* ── 主页面切换 ── */
-    .page { display: none; }
-    .page.active { display: block; }
+    .section-title { font-size: 13px; font-weight: 600; color: var(--tg-theme-text-color, #000); }
 
     /* ── 通用表单 ── */
     label { display: block; font-size: 13px; color: var(--tg-theme-hint-color, #888); margin-bottom: 6px; }
@@ -84,7 +43,7 @@
       width: 100%; padding: 10px 12px;
       border: 1px solid var(--tg-theme-hint-color, #ccc);
       border-radius: 10px; font-size: 15px;
-      background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+      background: var(--tg-theme-bg-color, #fff);
       color: var(--tg-theme-text-color, #000);
       outline: none; resize: vertical;
     }
@@ -99,9 +58,7 @@
       cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s;
     }
     .btn:active { opacity: .7; }
-    .btn-primary { background: var(--tg-theme-button-color, #2481cc); color: var(--tg-theme-button-text-color, #fff); }
-    .btn-danger  { background: #ff3b30; color: #fff; }
-    .btn-secondary { background: var(--tg-theme-hint-color, #ccc); color: #fff; }
+    .btn-danger { background: #ff3b30; color: #fff; }
     .btn-sm { padding: 5px 10px; font-size: 13px; }
 
     /* ── Badge ── */
@@ -112,115 +69,11 @@
     .badge.photo    { background: #34c759; }
     .badge.video    { background: #ff9500; }
     .badge.document { background: #5856d6; }
-    .badge.url      { background: #2481cc; }
-    .badge.callback { background: #ff9500; }
-    .badge.copy     { background: #5856d6; }
-    .badge.exact    { background: #34c759; }
-    .badge.fuzzy    { background: #ff9500; }
-
-    /* ── 按钮行布局 ── */
-    .btn-rows { margin-bottom: 8px; }
-    .btn-row-card {
-      background: var(--tg-theme-secondary-bg-color, #f5f5f5);
-      border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
-    }
-    .btn-row-header {
-      display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
-    }
-    .btn-row-label { font-size: 12px; color: var(--tg-theme-hint-color, #888); font-weight: 500; }
-    .btn-row-actions { display: flex; gap: 6px; }
-    .btn-row-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-    .btn-chip {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 10px; border-radius: 8px;
-      background: var(--tg-theme-bg-color, #fff);
-      border: 1px solid var(--tg-theme-hint-color, #ddd); font-size: 13px;
-    }
-    .btn-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
-    .btn-chip-del {
-      flex-shrink: 0; background: none; border: none; color: #ff3b30;
-      cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px;
-    }
-
-    /* ── 自动回复列表 ── */
-    .reply-card {
-      background: var(--tg-theme-secondary-bg-color, #f5f5f5);
-      border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
-    }
-    .reply-card-header {
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
-    }
-    .reply-card-info { flex: 1; min-width: 0; }
-    .reply-keyword {
-      font-size: 14px; font-weight: 600;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .reply-text {
-      font-size: 13px; color: var(--tg-theme-hint-color, #888);
-      margin-top: 4px;
-      display: -webkit-box; -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .reply-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
-
-    /* ── Toggle 开关 ── */
-    .toggle-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 0;
-    }
-    .toggle-label { font-size: 14px; }
-    .toggle {
-      position: relative; width: 44px; height: 26px;
-    }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .toggle-slider {
-      position: absolute; inset: 0;
-      background: var(--tg-theme-hint-color, #ccc);
-      border-radius: 26px; cursor: pointer; transition: background .2s;
-    }
-    .toggle-slider::before {
-      content: ''; position: absolute;
-      height: 20px; width: 20px; left: 3px; bottom: 3px;
-      background: #fff; border-radius: 50%; transition: transform .2s;
-    }
-    .toggle input:checked + .toggle-slider { background: var(--tg-theme-button-color, #2481cc); }
-    .toggle input:checked + .toggle-slider::before { transform: translateX(18px); }
-
-    /* ── 添加表单 ── */
-    .add-form {
-      background: var(--tg-theme-bg-color, #fff);
-      border: 1px solid var(--tg-theme-hint-color, #ddd);
-      border-radius: 12px; padding: 14px; margin-top: 10px;
-    }
-    .add-form .row { margin-bottom: 10px; }
-    .select-row { display: flex; gap: 8px; margin-bottom: 10px; }
-    .type-btn {
-      flex: 1; padding: 8px 4px;
-      border: 1px solid var(--tg-theme-hint-color, #ccc);
-      border-radius: 8px; background: transparent;
-      color: var(--tg-theme-text-color, #000); font-size: 13px; cursor: pointer; text-align: center;
-    }
-    .type-btn.selected {
-      border-color: var(--tg-theme-button-color, #2481cc);
-      background: var(--tg-theme-button-color, #2481cc);
-      color: var(--tg-theme-button-text-color, #fff);
-    }
-
-    /* ── 虚线新增按钮 ── */
-    .add-dashed-btn {
-      width: 100%; padding: 10px;
-      border: 2px dashed var(--tg-theme-button-color, #2481cc);
-      border-radius: 10px; background: transparent;
-      color: var(--tg-theme-button-color, #2481cc);
-      font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s;
-      margin-top: 4px;
-    }
-    .add-dashed-btn:active { opacity: .7; }
 
     /* ── 媒体列表 ── */
     .item {
       display: flex; align-items: center; gap: 10px;
-      padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.06);
+      padding: 9px 0; border-bottom: 1px solid rgba(0,0,0,.06);
     }
     .item:last-child { border-bottom: none; }
     .item-info { flex: 1; min-width: 0; }
@@ -230,7 +83,7 @@
     /* ── 上传 ── */
     .upload-btn {
       display: flex; align-items: center; justify-content: center;
-      margin-top: 12px; padding: 14px;
+      margin-top: 10px; padding: 12px;
       border: 2px dashed var(--tg-theme-button-color, #2481cc);
       border-radius: 12px; color: var(--tg-theme-button-color, #2481cc);
       font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s;
@@ -247,7 +100,7 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    .empty { text-align: center; color: var(--tg-theme-hint-color, #999); padding: 24px 0; font-size: 14px; }
+    .empty { text-align: center; color: var(--tg-theme-hint-color, #999); padding: 14px 0; font-size: 13px; }
 
     /* ── 变量 chips ── */
     .var-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -264,30 +117,18 @@
 </head>
 <body>
 
-<button type="button" class="back-btn" id="backBtn">‹ 返回查询</button>
 
 <!-- ══════════════════════════════════════════
      页面 1：启动信息
      ══════════════════════════════════════════ -->
 <div id="page-start" class="page active">
-  <h2>机器人配置</h2>
+  <div class="card">
+    <div class="card-title">启动消息</div>
+    <div class="card-desc">用户发送 /start 时看到的内容。上传媒体后，下方文本会作为说明文字附在第一条媒体上，并带上查询按钮。</div>
 
-  <div class="support-card">
-    <label for="support-input">客服号（Telegram @username）</label>
-    <input type="text" id="support-input" placeholder="@kefu001" autocomplete="off" />
-    <div class="hint">客户 /start 时「联系客服」按钮跳转到这个账号；留空沿用全局配置</div>
-  </div>
-
-  <div class="tabs">
-    <div class="tab active" onclick="switchTab('message')">📝 文本</div>
-    <div class="tab" onclick="switchTab('medias')">📷 媒体</div>
-  </div>
-
-  <!-- 文本 -->
-  <div id="tab-message" class="panel active">
-    <label>启动消息文本</label>
-    <textarea id="message-input" rows="6" placeholder="找老师"></textarea>
-    <div class="hint" style="margin-top:10px">点击变量插入到光标位置</div>
+    <label for="message-input">消息文本</label>
+    <textarea id="message-input" rows="5" placeholder="找老师"></textarea>
+    <div class="hint">点击变量插入到光标位置</div>
     <div class="var-chips">
       <span class="var-chip" onclick="insertVar('%firstname%')">名</span>
       <span class="var-chip" onclick="insertVar('%lastname%')">姓</span>
@@ -295,10 +136,13 @@
       <span class="var-chip" onclick="insertVar('%username%')">@用户名</span>
       <span class="var-chip" onclick="insertVar('%userid%')">ID</span>
     </div>
-  </div>
 
-  <!-- 媒体 -->
-  <div id="tab-medias" class="panel">
+    <div class="section-divider"></div>
+
+    <div class="section-head">
+      <span class="section-title">媒体（可选）</span>
+      <span class="hint" style="margin-top:0">首条媒体附带文本和按钮</span>
+    </div>
     <div id="medias-list"></div>
     <label class="upload-btn" for="file-input">
       <span>＋ 上传图片 / 视频 / 文档</span>
@@ -312,6 +156,12 @@
       </div>
       <div style="font-size:12px;color:var(--tg-theme-hint-color,#888);margin-top:4px;text-align:center" id="upload-status">上传中...</div>
     </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">客服号</div>
+    <input type="text" id="support-input" placeholder="@kefu001" autocomplete="off" />
+    <div class="hint">Telegram @username；客户 /start 时「联系客服」按钮跳转到这个账号，留空沿用全局配置</div>
   </div>
 </div>
 
@@ -334,7 +184,6 @@
   const goBack = () => {
     location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
   };
-  document.getElementById('backBtn').addEventListener('click', goBack);
   try {
     tg.BackButton.show();
     tg.BackButton.onClick(goBack);
@@ -383,15 +232,6 @@
     }
   }
 
-  // ── 顶部 Tab（启动信息子页） ──────────────────────────
-  function switchTab(name) {
-    document.querySelectorAll('.tab').forEach((t, i) => {
-      t.classList.toggle('active', ['message','medias'][i] === name);
-    });
-    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-    document.getElementById('tab-' + name).classList.add('active');
-  }
-
   // ── 渲染 ──────────────────────────────────────────────
   function renderAll() {
     document.getElementById('message-input').value = config.message || '';
@@ -404,16 +244,20 @@
   // ───────────────────────────────────────────────────────
   function renderMedias() {
     const el = document.getElementById('medias-list');
-    if (!config.medias.length) { el.innerHTML = '<div class="empty">暂无媒体</div>'; return; }
-    el.innerHTML = config.medias.map((m, i) => `
+    if (!config.medias.length) { el.innerHTML = '<div class="empty">还没有媒体</div>'; return; }
+    el.innerHTML = config.medias.map((m, i) => {
+      const label = m.type === 'photo' ? '图片' : m.type === 'video' ? '视频' : '文档';
+      const role = i === 0 ? '首条 · 附带启动文本和按钮' : `第 ${i + 1} 条`;
+      return `
       <div class="item">
-        <span class="badge ${m.type}">${m.type==='photo'?'图片':m.type==='video'?'视频':'文档'}</span>
+        <span class="badge ${m.type}">${label}</span>
         <div class="item-info">
-          <div class="item-title">${m.type==='photo'?'📷 图片':m.type==='video'?'🎥 视频':'📄 文档'}</div>
-          <div class="item-sub">${escHtml(m.fileId||m.url||'')}</div>
+          <div class="item-title">${role}</div>
+          <div class="item-sub">${escHtml(m.fileId || m.url || '')}</div>
         </div>
         <button class="btn btn-danger btn-sm" onclick="removeMedia(${i})">删除</button>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 
   function removeMedia(i) {

@@ -3,12 +3,54 @@ import { MyContext } from '../../../types';
 import { startClientAndGetSession } from '../../../services/gramClient';
 import { isTopicSubscriptionActive } from '../../../middlewares/checkTopicSubscription';
 import { htmlToTelegramHtml } from '../../../../utils/handleHtmlToTelegramHtml';
+import { replaceVariables } from '../conversations/editMessage';
 import { getSupportUrl } from '../../../../services/supportService';
 import createDebug from 'debug';
 
 const startCommand = new Composer<MyContext>();
 
 const debug = createDebug('bot:start');
+
+const MAX_CAPTION_LENGTH = 1024;
+
+async function sendStartContent(
+  ctx: MyContext,
+  message: string,
+  keyboard: InlineKeyboard,
+  medias: any[],
+  extra: Record<string, any> = {},
+) {
+  const captionFits = message.length <= MAX_CAPTION_LENGTH;
+  let mediaSent = false;
+
+  for (const media of medias || []) {
+    try {
+      const source = media.fileId || media.url;
+      if (!source) continue;
+      const options: Record<string, any> = { ...extra };
+      if (!mediaSent && captionFits) {
+        options.caption = message;
+        options.reply_markup = keyboard;
+      }
+      if (media.type === 'photo') {
+        await ctx.replyWithPhoto(source, options);
+      } else if (media.type === 'video') {
+        await ctx.replyWithVideo(source, options);
+      } else if (media.type === 'document') {
+        await ctx.replyWithDocument(source, options);
+      } else {
+        continue;
+      }
+      mediaSent = true;
+    } catch (err: any) {
+      debug('Failed to send media:', err.message);
+    }
+  }
+
+  if (!mediaSent || !captionFits) {
+    await ctx.reply(message, { ...extra, reply_markup: keyboard });
+  }
+}
 
 // 开始命令处理
 startCommand.command('start', async (ctx) => {
@@ -71,10 +113,16 @@ startCommand.command('start', async (ctx) => {
       ownerKeyboard.row().url('💬 联系客服', supportUrl);
     }
 
-    await ctx.reply(ctx.currentBot.message || 'No config of Start Message', {
-      parse_mode: 'HTML',
-      reply_markup: ownerKeyboard,
-    });
+    await sendStartContent(
+      ctx,
+      replaceVariables(
+        ctx.currentBot.message || 'No config of Start Message',
+        ctx,
+      ),
+      ownerKeyboard,
+      ctx.currentBot.medias,
+      { parse_mode: 'HTML' },
+    );
     return;
   }
 
@@ -107,37 +155,11 @@ startCommand.command('start', async (ctx) => {
     keyboard.row().url('💬 联系客服', supportUrl);
   }
 
-  // 发送媒体
-  if (ctx.currentBot.medias && ctx.currentBot.medias.length > 0) {
-    for (const media of ctx.currentBot.medias) {
-      try {
-        if (media.type === 'photo') {
-          if (media.fileId) {
-            await ctx.replyWithPhoto(media.fileId);
-          } else if (media.url) {
-            await ctx.replyWithPhoto(media.url);
-          }
-        } else if (media.type === 'video') {
-          if (media.fileId) {
-            await ctx.replyWithVideo(media.fileId);
-          } else if (media.url) {
-            await ctx.replyWithVideo(media.url);
-          }
-        } else if (media.type === 'document') {
-          if (media.fileId) {
-            await ctx.replyWithDocument(media.fileId);
-          } else if (media.url) {
-            await ctx.replyWithDocument(media.url);
-          }
-        }
-      } catch (err: any) {
-        debug('Failed to send media:', err.message);
-      }
-    }
-  }
+  // 替换消息中的变量
+  const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
 
-  // 发送文本消息 + 按钮
-  await ctx.reply(ctx.currentBot.message, { reply_markup: keyboard });
+  // 发送媒体 + 文本 + 按钮（媒体存在时文本作为 caption 附在第一条媒体上）
+  await sendStartContent(ctx, message, keyboard, ctx.currentBot.medias || []);
 });
 
 export default startCommand;

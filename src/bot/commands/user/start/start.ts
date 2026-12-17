@@ -41,28 +41,6 @@ startCommand.command('start', async (ctx) => {
     return;
   }
 
-  // 母机器人 start（isCreatedByAdmin）
-  if (ctx.currentBot.isCreatedByAdmin) {
-    const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
-    const cloneMessage = [
-      message,
-      '',
-      '🤖 直接发送机器人 API Token 即可克隆同款机器人，',
-      '或点击下方按钮一键创建。',
-      '',
-      `<a href="https://t.me/XRService1">虾仁双向机器人使用教程</a>`,
-    ].join('\n');
-
-    await ctx.reply(cloneMessage, {
-      parse_mode: 'HTML',
-      reply_markup: new InlineKeyboard().url(
-        '🤖 克隆专属机器人',
-        `https://t.me/newbot/${bot.userName}`,
-      ),
-    });
-    return;
-  }
-
   const supportUrl = await getSupportUrl(
     (ctx.currentBot as any)?.supportUsername,
   );
@@ -94,13 +72,10 @@ startCommand.command('start', async (ctx) => {
       ownerKeyboard.row().url('💬 联系客服', supportUrl);
     }
 
-    await ctx.reply(
-      '<a href="https://t.me/XRService1">虾仁双向机器人使用教程</a>',
-      {
-        parse_mode: 'HTML',
-        reply_markup: ownerKeyboard,
-      },
-    );
+    await ctx.reply(ctx.currentBot.message || 'No config of Start Message', {
+      parse_mode: 'HTML',
+      reply_markup: ownerKeyboard,
+    });
     return;
   }
 
@@ -122,44 +97,8 @@ startCommand.command('start', async (ctx) => {
   // 替换消息中的变量
   const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
 
-  // 构建按钮键盘
-  let keyboard: InlineKeyboard | undefined;
-  if (ctx.currentBot.buttons && ctx.currentBot.buttons.length > 0) {
-    const validButtons = ctx.currentBot.buttons.filter((b: any) =>
-      ['url', 'callback', 'copy'].includes(b.type),
-    );
-
-    if (validButtons.length > 0) {
-      const rowMap = new Map<number, typeof validButtons>();
-      for (const btn of validButtons) {
-        const r = (btn as any).row ?? 1;
-        if (!rowMap.has(r)) rowMap.set(r, []);
-        rowMap.get(r)!.push(btn);
-      }
-      const sortedRows = [...rowMap.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([, btns]) => btns);
-
-      keyboard = new InlineKeyboard();
-      sortedRows.forEach((row, rowIndex) => {
-        row.forEach((button: any) => {
-          if (button.type === 'url') {
-            keyboard!.url(button.text, button.value || '');
-          } else if (button.type === 'copy') {
-            keyboard!.copyText(button.text, button.value || '');
-          } else {
-            keyboard!.text(button.text, button.value || '');
-          }
-        });
-        if (rowIndex < sortedRows.length - 1) {
-          keyboard!.row();
-        }
-      });
-    }
-  }
-
   // 地区查询入口（普通用户）：Mini App 展示，账号登录由用户在页面内完成
-  keyboard = keyboard ?? new InlineKeyboard();
+  const keyboard = new InlineKeyboard();
   if (process.env.WEBHOOK_URL) {
     keyboard
       .row()

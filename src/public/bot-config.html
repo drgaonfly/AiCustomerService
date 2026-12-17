@@ -280,7 +280,6 @@
 
   <div class="tabs">
     <div class="tab active" onclick="switchTab('message')">📝 文本</div>
-    <div class="tab" onclick="switchTab('buttons')">🔘 按钮</div>
     <div class="tab" onclick="switchTab('medias')">📷 媒体</div>
   </div>
 
@@ -295,38 +294,6 @@
       <span class="var-chip" onclick="insertVar('%fullname%')">全名</span>
       <span class="var-chip" onclick="insertVar('%username%')">@用户名</span>
       <span class="var-chip" onclick="insertVar('%userid%')">ID</span>
-    </div>
-  </div>
-
-  <!-- 按钮 -->
-  <div id="tab-buttons" class="panel">
-    <div id="buttons-list" class="btn-rows"></div>
-    <button class="add-dashed-btn" onclick="addRow()">＋ 新增一行</button>
-
-    <div id="add-button-form" class="add-form" style="display:none">
-      <div style="font-size:13px;color:var(--tg-theme-hint-color,#888);margin-bottom:10px">
-        正在向 <strong id="add-form-row-label"></strong> 添加按钮
-      </div>
-      <div class="row">
-        <label>按钮类型</label>
-        <div class="select-row">
-          <button class="type-btn selected" onclick="selectBtnType('url', this)">🔗 链接</button>
-          <button class="type-btn" onclick="selectBtnType('callback', this)">🔘 回调</button>
-          <button class="type-btn" onclick="selectBtnType('copy', this)">📋 复制</button>
-        </div>
-      </div>
-      <div class="row">
-        <label>按钮文字</label>
-        <input type="text" id="btn-text" placeholder="按钮显示文字" />
-      </div>
-      <div class="row" id="btn-value-row">
-        <label id="btn-value-label">链接 URL</label>
-        <input type="text" id="btn-value" placeholder="https://..." />
-      </div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn btn-primary btn-sm" onclick="confirmAddButton()">添加</button>
-        <button class="btn btn-secondary btn-sm" onclick="closeAddForm()">取消</button>
-      </div>
     </div>
   </div>
 
@@ -362,9 +329,7 @@
   const API_BASE = window.location.origin;
 
   // ── 数据 ──────────────────────────────────────────────
-  let config = { message: '', medias: [], buttons: [], supportUsername: '' };
-  let newBtnType    = 'url';
-  let addTargetRow  = -1;
+  let config = { message: '', medias: [], supportUsername: '' };
 
   const goBack = () => {
     location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
@@ -386,7 +351,6 @@
       const data = await res.json();
       config.message    = data.message    || '';
       config.medias     = data.medias     || [];
-      config.buttons    = data.buttons    || [];
       config.supportUsername = data.supportUsername || '';
       renderAll();
       tg.MainButton.setText('💾 保存').show().onClick(save);
@@ -412,7 +376,6 @@
       });
       if (!res.ok) throw new Error(await res.text());
       showToast('✅ 保存成功');
-      setTimeout(() => tg.close(), 1200);
     } catch (e) {
       showToast('❌ 保存失败：' + e.message);
     } finally {
@@ -423,7 +386,7 @@
   // ── 顶部 Tab（启动信息子页） ──────────────────────────
   function switchTab(name) {
     document.querySelectorAll('.tab').forEach((t, i) => {
-      t.classList.toggle('active', ['message','buttons','medias'][i] === name);
+      t.classList.toggle('active', ['message','medias'][i] === name);
     });
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.getElementById('tab-' + name).classList.add('active');
@@ -433,125 +396,7 @@
   function renderAll() {
     document.getElementById('message-input').value = config.message || '';
     document.getElementById('support-input').value = config.supportUsername || '';
-    renderButtons();
     renderMedias();
-  }
-
-  // ───────────────────────────────────────────────────────
-  // 启动信息 - 按钮
-  // ───────────────────────────────────────────────────────
-  function getRows() {
-    const nums = [...new Set(config.buttons.map(b => b.row ?? 1))].sort((a, b) => a - b);
-    return nums;
-  }
-
-  function renderButtons() {
-    const el = document.getElementById('buttons-list');
-    const rows = getRows();
-    if (!rows.length) {
-      el.innerHTML = '<div class="empty">暂无按钮，点击下方"新增一行"开始添加</div>';
-      return;
-    }
-    el.innerHTML = rows.map(rowNum => {
-      const btns  = config.buttons.filter(b => (b.row ?? 1) === rowNum);
-      const chips = btns.map(b => {
-        const gi = config.buttons.indexOf(b);
-        return `
-          <div class="btn-chip">
-            <span class="badge ${b.type}" style="font-size:10px">${b.type==='url'?'链':b.type==='callback'?'回':'复'}</span>
-            <span class="btn-chip-text" title="${escHtml(b.text)}">${escHtml(b.text)}</span>
-            <button class="btn-chip-del" onclick="removeButton(${gi})">×</button>
-          </div>`;
-      }).join('');
-      return `
-        <div class="btn-row-card" id="btn-row-${rowNum}">
-          <div class="btn-row-header">
-            <span class="btn-row-label">第 ${rowNum} 行 · ${btns.length} 个按钮</span>
-            <div class="btn-row-actions">
-              <button class="btn btn-primary btn-sm" onclick="openAddForm(${rowNum})">＋ 添加按钮</button>
-              <button class="btn btn-danger btn-sm" onclick="removeRow(${rowNum})">删除行</button>
-            </div>
-          </div>
-          <div class="btn-row-preview">
-            ${btns.length ? chips : '<span style="font-size:13px;color:var(--tg-theme-hint-color,#aaa)">此行暂无按钮</span>'}
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  function addRow() {
-    const rows = getRows();
-    const newRowNum = rows.length ? Math.max(...rows) + 1 : 1;
-    openAddForm(newRowNum, true);
-  }
-
-  function removeRow(rowNum) {
-    const count = config.buttons.filter(b => (b.row ?? 1) === rowNum).length;
-    tg.showConfirm(`确定删除第 ${rowNum} 行（含 ${count} 个按钮）？`, ok => {
-      if (!ok) return;
-      config.buttons = config.buttons.filter(b => (b.row ?? 1) !== rowNum);
-      closeAddForm();
-      renderButtons();
-    });
-  }
-
-  function openAddForm(rowNum, isNewRow = false) {
-    addTargetRow = rowNum;
-    newBtnType   = 'url';
-    document.getElementById('btn-text').value  = '';
-    document.getElementById('btn-value').value = '';
-    document.querySelectorAll('.type-btn').forEach((b, i) => b.classList.toggle('selected', i === 0));
-    document.getElementById('btn-value-label').textContent = '链接 URL';
-    document.getElementById('btn-value').placeholder       = 'https://...';
-    document.getElementById('add-form-row-label').textContent = `第 ${rowNum} 行`;
-
-    const form = document.getElementById('add-button-form');
-    form.style.display = 'block';
-    if (isNewRow) {
-      const addBtn = document.querySelector('#page-start .add-dashed-btn');
-      addBtn.parentNode.insertBefore(form, addBtn);
-    } else {
-      const rowCard = document.getElementById(`btn-row-${rowNum}`);
-      if (rowCard) rowCard.parentNode.insertBefore(form, rowCard.nextSibling);
-    }
-    document.getElementById('btn-text').focus();
-  }
-
-  function closeAddForm() {
-    addTargetRow = -1;
-    const form = document.getElementById('add-button-form');
-    form.style.display = 'none';
-    document.getElementById('tab-buttons').appendChild(form);
-  }
-
-  function selectBtnType(type, el) {
-    newBtnType = type;
-    document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('selected'));
-    el.classList.add('selected');
-    const label = document.getElementById('btn-value-label');
-    const input = document.getElementById('btn-value');
-    if (type === 'copy') { label.textContent = '复制内容'; input.placeholder = '点击按钮后复制的文字'; }
-    else if (type === 'url') { label.textContent = '链接 URL'; input.placeholder = 'https://...'; }
-    else { label.textContent = '回调数据'; input.placeholder = 'callback_data'; }
-  }
-
-  function confirmAddButton() {
-    const text  = document.getElementById('btn-text').value.trim();
-    const value = document.getElementById('btn-value').value.trim();
-    if (!text)  { showToast('请输入按钮文字'); return; }
-    if (!value) { showToast('请输入值'); return; }
-    config.buttons.push({ type: newBtnType, text, value, row: addTargetRow });
-    closeAddForm();
-    renderButtons();
-    showToast('✅ 按钮已添加');
-  }
-
-  function removeButton(i) {
-    tg.showConfirm('确定删除这个按钮？', ok => {
-      if (!ok) return;
-      config.buttons.splice(i, 1);
-      renderButtons();
-    });
   }
 
   // ───────────────────────────────────────────────────────

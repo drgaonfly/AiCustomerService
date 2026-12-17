@@ -95,7 +95,7 @@ export const getConfig = async (req: Request, res: Response) => {
   }
 
   const bot = await Bot.findById(botId)
-    .select('token message medias buttons autoReplies owner')
+    .select('token message medias buttons autoReplies owner supportUsername')
     .lean();
   if (!bot) return res.status(404).json({ message: '机器人不存在' });
 
@@ -117,6 +117,7 @@ export const getConfig = async (req: Request, res: Response) => {
     medias: bot.medias || [],
     buttons: bot.buttons || [],
     autoReplies: bot.autoReplies || [],
+    supportUsername: bot.supportUsername || '',
   });
 };
 
@@ -143,13 +144,16 @@ export const saveConfig = async (req: Request, res: Response) => {
     return res.status(403).json({ message: '无权限' });
   }
 
-  const { message, medias, buttons, autoReplies } = req.body;
+  const { message, medias, buttons, autoReplies, supportUsername } = req.body;
 
   const updateData: any = {};
   if (message !== undefined) updateData.message = message;
   if (medias !== undefined) updateData.medias = medias;
   if (buttons !== undefined) updateData.buttons = buttons;
   if (autoReplies !== undefined) updateData.autoReplies = autoReplies;
+  if (supportUsername !== undefined) {
+    updateData.supportUsername = String(supportUsername || '').trim();
+  }
 
   await Bot.findByIdAndUpdate(botId, updateData);
 

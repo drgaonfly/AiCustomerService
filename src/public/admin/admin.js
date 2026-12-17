@@ -167,7 +167,6 @@ function renderConfig(data) {
   $("baseUrl").value = data.baseUrl || "";
   $("model").value = data.model || "";
   $("knowledge").value = data.knowledge || "";
-  $("supportUsername").value = data.supportUsername || "";
   $("basePrice").value = data.basePrice || "";
   renderModelControl();
   updateNow();
@@ -218,7 +217,6 @@ async function saveConfig() {
       baseUrl: baseVal,
       model: $("model").value.trim(),
       knowledge: $("knowledge").value,
-      supportUsername: $("supportUsername").value.trim(),
       basePrice: $("basePrice").value.trim(),
     };
     const key = $("apiKey").value.trim();
@@ -378,6 +376,7 @@ function openBotEditModal(id) {
   const label = b.botName || b.userName || "未命名机器人";
   $("botEditName").textContent = label;
   $("botEditMessage").value = b.message || "";
+  $("botEditSupport").value = b.supportUsername || "";
   const owner = b.owner || null;
   const ownerRaw = String(owner?.userName || "").trim().replace(/^@+/, "");
   $("botEditOwner").value = ownerRaw ? `@${ownerRaw}` : (owner?.telegramId || "");
@@ -400,6 +399,7 @@ async function saveBotEdit() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: $("botEditMessage").value,
+        supportUsername: $("botEditSupport").value.trim(),
         ownerUserName: $("botEditOwner").value.trim(),
       }),
     });
@@ -741,7 +741,7 @@ $("providerNow").addEventListener("click", (e) => {
     selectProvider(btn.dataset.provider);
   }
 });
-["baseUrl", "knowledge", "model", "supportUsername", "basePrice"].forEach((id) => {
+["baseUrl", "knowledge", "model", "basePrice"].forEach((id) => {
   $(id).addEventListener("input", markDirty);
 });
 $("modelSelect").addEventListener("change", () => {

@@ -63,7 +63,9 @@ startCommand.command('start', async (ctx) => {
     return;
   }
 
-  const supportUrl = await getSupportUrl();
+  const supportUrl = await getSupportUrl(
+    (ctx.currentBot as any)?.supportUsername,
+  );
 
   // Owner start：直接返回配置菜单
   if (ctx.currentBot?.owner?.toString() === String(ctx.currentBotUser._id)) {

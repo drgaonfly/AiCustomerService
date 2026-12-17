@@ -338,6 +338,7 @@ function botView(b: any, owner?: any) {
     userName: b.userName || '',
     remark: b.remark || '',
     message: b.message || '',
+    supportUsername: b.supportUsername || '',
     owner: ownerView(owner),
     tokenMasked: maskToken(b.token || ''),
     isCreatedByAdmin: Boolean(b.isCreatedByAdmin),
@@ -356,7 +357,7 @@ export async function listOnlineBots(_req: Request, res: Response) {
   pruneTracker();
   const bots = await Bot.find({})
     .select(
-      'token botName userName id remark message owner isOnline isCreatedByAdmin createdAt',
+      'token botName userName id remark message supportUsername owner isOnline isCreatedByAdmin createdAt',
     )
     .lean();
 
@@ -546,6 +547,13 @@ export async function updateAdminBot(req: Request, res: Response) {
         return;
       }
       bot.message = req.body.message;
+    }
+    if (req.body && req.body.supportUsername !== undefined) {
+      if (typeof req.body.supportUsername !== 'string') {
+        res.status(400).json({ success: false, message: '客服号必须是文本' });
+        return;
+      }
+      bot.supportUsername = req.body.supportUsername.trim();
     }
     const ownerInput = normalizeOwnerInput(req.body?.ownerUserName);
     let ownerUser: any = null;

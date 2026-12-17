@@ -280,7 +280,7 @@
 <header class="bar">
   <div class="bar-inner">
     <div class="brand">地区查询
-      <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>✎ 编辑启动信息</button>
+      <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>⚙ 配置</button>
     </div>
     <div class="seg" id="priceTag" role="tablist" aria-label="分类">
       <button type="button" class="seg-btn active" data-tag="2">大圈</button>
@@ -331,24 +331,6 @@
   </div>
 </div>
 
-<div id="ownerModal" class="sheet owner-sheet" hidden>
-  <div class="sheet-backdrop" data-owner-close></div>
-  <div class="sheet-panel owner-panel" role="dialog" aria-modal="true">
-    <div class="sheet-head">
-      <h2>编辑启动信息</h2>
-      <button type="button" class="icon-btn" data-owner-close aria-label="关闭">✕</button>
-    </div>
-    <div class="owner-body">
-      <p class="muted" style="margin:0 0 10px">客户发送 /start 时看到的启动信息文本。</p>
-      <textarea id="ownerMessageInput" class="owner-textarea" placeholder="找老师"></textarea>
-    </div>
-    <div class="owner-foot">
-      <button type="button" class="btn" data-owner-close>取消</button>
-      <button type="button" class="btn gold" id="ownerSaveBtn">保存</button>
-    </div>
-  </div>
-</div>
-
 <div id="toast" class="toast"></div>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -367,7 +349,6 @@ const PAGE_SIZE = 12;
 const MINI_BOT_ID = (new URLSearchParams(location.search).get("botId") || "").trim();
 
 let isOwner = false;
-let ownerStartMessage = "";
 let items = [];
 let total = 0;
 let pages = 1;
@@ -647,7 +628,7 @@ function openSheet(i, toContact = false, startSlide = 0) {
 
 function closeSheet() {
   $("sheet").hidden = true;
-  if ($("ownerModal").hidden) document.body.classList.remove("locked");
+  document.body.classList.remove("locked");
   openIndex = -1;
   try { tg?.BackButton?.hide(); } catch {}
 }
@@ -717,54 +698,14 @@ async function detectOwner() {
       headers: { "x-init-data": tg.initData, "x-bot-id": MINI_BOT_ID },
     });
     if (!res.ok) return;
-    const data = await res.json();
     isOwner = true;
-    ownerStartMessage = data.message || "";
     $("ownerEditBtn").hidden = false;
   } catch {}
 }
 
-function openOwnerEdit() {
+function openOwnerConfig() {
   if (!isOwner) return;
-  $("ownerMessageInput").value = ownerStartMessage;
-  $("ownerModal").hidden = false;
-  document.body.classList.add("locked");
-  try { tg?.BackButton?.show(); } catch {}
-  setTimeout(() => $("ownerMessageInput").focus(), 30);
-}
-
-function closeOwnerEdit() {
-  $("ownerModal").hidden = true;
-  if ($("sheet").hidden) {
-    document.body.classList.remove("locked");
-    try { tg?.BackButton?.hide(); } catch {}
-  }
-}
-
-async function saveOwnerMessage() {
-  if (!isOwner) return;
-  const btn = $("ownerSaveBtn");
-  btn.disabled = true;
-  try {
-    const res = await fetch("/api/mini-app/config", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-init-data": tg?.initData || "",
-        "x-bot-id": MINI_BOT_ID,
-      },
-      body: JSON.stringify({ message: $("ownerMessageInput").value }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(payload.message || `保存失败（HTTP ${res.status}）`);
-    ownerStartMessage = $("ownerMessageInput").value;
-    closeOwnerEdit();
-    toast("启动信息已保存");
-  } catch (err) {
-    toast(err?.message || "保存失败");
-  } finally {
-    btn.disabled = false;
-  }
+  location.href = `/mini-app/bot-config.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
 }
 
 function skeleton() {
@@ -954,21 +895,13 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
     if (e.target.closest("[data-close]")) closeSheet();
   });
 
-  $("ownerEditBtn").addEventListener("click", openOwnerEdit);
-  $("ownerSaveBtn").addEventListener("click", saveOwnerMessage);
-  $("ownerModal").addEventListener("click", (e) => {
-    if (e.target.closest("[data-owner-close]")) closeOwnerEdit();
-  });
+  $("ownerEditBtn").addEventListener("click", openOwnerConfig);
 
   $("sheetGallery").addEventListener("scroll", updateGalleryNav);
   $("galPrev").addEventListener("click", () => goSlide(-1));
   $("galNext").addEventListener("click", () => goSlide(1));
 
   document.addEventListener("keydown", (e) => {
-    if (!$("ownerModal").hidden) {
-      if (e.key === "Escape") closeOwnerEdit();
-      return;
-    }
     if ($("sheet").hidden) return;
     if (e.key === "Escape") closeSheet();
     else if (e.key === "ArrowLeft") goSlide(-1);
@@ -982,10 +915,6 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
 
   try {
     tg?.BackButton?.onClick(() => {
-      if (!$("ownerModal").hidden) {
-        closeOwnerEdit();
-        return;
-      }
       closeSheet();
     });
   } catch {}

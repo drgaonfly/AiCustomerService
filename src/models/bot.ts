@@ -14,6 +14,7 @@ export interface IBot extends Document {
   botUser: mongoose.Schema.Types.ObjectId | IBotUser;
 
   message: string;
+  supportUsername?: string;
   contact?: string;
   /** 媒体文件（图片、视频等） */
   medias?: Array<{
@@ -95,6 +96,7 @@ const botSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     botUser: { type: mongoose.Schema.Types.ObjectId, ref: 'BotUser' },
     message: { type: String, trim: true },
+    supportUsername: { type: String, trim: true, default: '' },
     isOnline: { type: Boolean, default: true },
     botUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'BotUser' }],
     owner: {

@@ -20,6 +20,20 @@
 
     h2 { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
 
+    .back-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      margin-bottom: 14px; padding: 7px 12px; border-radius: 10px;
+      border: 1px solid var(--tg-theme-hint-color, #ccc);
+      background: transparent; color: var(--tg-theme-text-color, #000);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .back-btn:active { opacity: .7; }
+
+    .support-card {
+      background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+      border-radius: 12px; padding: 12px 14px; margin-bottom: 18px;
+    }
+
     /* ── 顶部 Tab（启动信息内部子页） ── */
     .tabs {
       display: flex;
@@ -250,11 +264,19 @@
 </head>
 <body>
 
+<button type="button" class="back-btn" id="backBtn">‹ 返回查询</button>
+
 <!-- ══════════════════════════════════════════
      页面 1：启动信息
      ══════════════════════════════════════════ -->
 <div id="page-start" class="page active">
-  <h2>启动信息</h2>
+  <h2>机器人配置</h2>
+
+  <div class="support-card">
+    <label for="support-input">客服号（Telegram @username）</label>
+    <input type="text" id="support-input" placeholder="@kefu001" autocomplete="off" />
+    <div class="hint">客户 /start 时「联系客服」按钮跳转到这个账号；留空沿用全局配置</div>
+  </div>
 
   <div class="tabs">
     <div class="tab active" onclick="switchTab('message')">📝 文本</div>
@@ -326,59 +348,7 @@
   </div>
 </div>
 
-<!-- ══════════════════════════════════════════
-     页面 2：自动回复
-     ══════════════════════════════════════════ -->
-<div id="page-reply" class="page">
-  <h2>自动回复</h2>
-
-  <div id="replies-list"></div>
-
-  <button class="add-dashed-btn" onclick="openReplyForm(-1)">＋ 添加规则</button>
-
-  <!-- 添加 / 编辑 自动回复表单 -->
-  <div id="add-reply-form" class="add-form" style="display:none;margin-top:12px">
-    <div class="row">
-      <label>关键词</label>
-      <input type="text" id="reply-keyword" placeholder="触发关键词" />
-    </div>
-    <div class="row">
-      <div class="toggle-row" style="padding:0">
-        <span class="toggle-label" style="font-size:13px;color:var(--tg-theme-hint-color,#888)">模糊匹配（消息含关键词即触发）</span>
-        <label class="toggle">
-          <input type="checkbox" id="reply-fuzzy" />
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
-    </div>
-    <div class="row">
-      <label>回复内容</label>
-      <textarea id="reply-content" rows="4" placeholder="机器人回复的内容"></textarea>
-    </div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="btn btn-primary btn-sm" onclick="confirmReply()">保存</button>
-      <button class="btn btn-secondary btn-sm" onclick="closeReplyForm()">取消</button>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════════════════════════════════
-     底部导航
-     ══════════════════════════════════════════ -->
-<nav class="bottom-nav">
-  <div class="nav-item active" id="nav-start" onclick="switchPage('start')">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-    </svg>
-    启动信息
-  </div>
-  <div class="nav-item" id="nav-reply" onclick="switchPage('reply')">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
-    </svg>
-    自动回复
-  </div>
-</nav>
+<!-- 已移除自动回复，统一由 AI 回复 -->
 
 <div class="toast" id="toast"></div>
 
@@ -392,13 +362,18 @@
   const API_BASE = window.location.origin;
 
   // ── 数据 ──────────────────────────────────────────────
-  let config = { message: '', medias: [], buttons: [], autoReplies: [] };
+  let config = { message: '', medias: [], buttons: [], supportUsername: '' };
   let newBtnType    = 'url';
   let addTargetRow  = -1;
-  let editReplyIdx  = -1;   // -1 = 新增，>=0 = 编辑已有规则
 
-  // ── 当前页 ────────────────────────────────────────────
-  let currentPage = 'start';
+  const goBack = () => {
+    location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
+  };
+  document.getElementById('backBtn').addEventListener('click', goBack);
+  try {
+    tg.BackButton.show();
+    tg.BackButton.onClick(goBack);
+  } catch {}
 
   // ── 初始化 ────────────────────────────────────────────
   async function init() {
@@ -412,7 +387,7 @@
       config.message    = data.message    || '';
       config.medias     = data.medias     || [];
       config.buttons    = data.buttons    || [];
-      config.autoReplies= data.autoReplies|| [];
+      config.supportUsername = data.supportUsername || '';
       renderAll();
       tg.MainButton.setText('💾 保存').show().onClick(save);
     } catch (e) {
@@ -420,11 +395,10 @@
     }
   }
 
-  // ── 保存（根据当前页保存对应数据） ─────────────────────
+  // ── 保存 ──────────────────────────────────────────────
   async function save() {
-    if (currentPage === 'start') {
-      config.message = document.getElementById('message-input').value.trim();
-    }
+    config.message = document.getElementById('message-input').value.trim();
+    config.supportUsername = document.getElementById('support-input').value.trim();
     tg.MainButton.showProgress();
     try {
       const res = await fetch(`${API_BASE}/api/mini-app/config`, {
@@ -446,18 +420,6 @@
     }
   }
 
-  // ── 页面切换 ──────────────────────────────────────────
-  function switchPage(name) {
-    currentPage = name;
-    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-    document.getElementById('page-' + name).classList.add('active');
-    document.getElementById('nav-'  + name).classList.add('active');
-    // 关闭所有浮层
-    closeAddForm();
-    closeReplyForm();
-  }
-
   // ── 顶部 Tab（启动信息子页） ──────────────────────────
   function switchTab(name) {
     document.querySelectorAll('.tab').forEach((t, i) => {
@@ -470,9 +432,9 @@
   // ── 渲染 ──────────────────────────────────────────────
   function renderAll() {
     document.getElementById('message-input').value = config.message || '';
+    document.getElementById('support-input').value = config.supportUsername || '';
     renderButtons();
     renderMedias();
-    renderReplies();
   }
 
   // ───────────────────────────────────────────────────────
@@ -647,86 +609,6 @@
       showToast('❌ ' + e.message);
       setTimeout(() => { progress.style.display = 'none'; }, 2000);
     }
-  }
-
-  // ───────────────────────────────────────────────────────
-  // 自动回复
-  // ───────────────────────────────────────────────────────
-  function renderReplies() {
-    const el = document.getElementById('replies-list');
-    if (!config.autoReplies.length) {
-      el.innerHTML = '<div class="empty">暂无规则，点击下方按钮添加</div>';
-      return;
-    }
-    el.innerHTML = config.autoReplies.map((r, i) => `
-      <div class="reply-card">
-        <div class="reply-card-header">
-          <div class="reply-card-info">
-            <div class="reply-keyword">
-              <span class="badge ${r.fuzzy ? 'fuzzy' : 'exact'}" style="font-size:11px;margin-right:6px">${r.fuzzy ? '模糊' : '精确'}</span>${escHtml(r.keyword)}
-            </div>
-            <div class="reply-text">${escHtml(r.reply)}</div>
-          </div>
-          <div class="reply-card-actions">
-            <button class="btn btn-secondary btn-sm" onclick="openReplyForm(${i})">编辑</button>
-            <button class="btn btn-danger btn-sm" onclick="removeReply(${i})">删除</button>
-          </div>
-        </div>
-      </div>`).join('');
-  }
-
-  function openReplyForm(idx) {
-    editReplyIdx = idx;
-    const form = document.getElementById('add-reply-form');
-    if (idx >= 0) {
-      // 编辑模式：填入现有值
-      const r = config.autoReplies[idx];
-      document.getElementById('reply-keyword').value  = r.keyword;
-      document.getElementById('reply-fuzzy').checked  = r.fuzzy;
-      document.getElementById('reply-content').value  = r.reply;
-    } else {
-      // 新增模式：清空
-      document.getElementById('reply-keyword').value  = '';
-      document.getElementById('reply-fuzzy').checked  = false;
-      document.getElementById('reply-content').value  = '';
-    }
-    form.style.display = 'block';
-    document.getElementById('reply-keyword').focus();
-    // 把表单插到新增按钮前
-    const addBtn = document.querySelector('#page-reply .add-dashed-btn');
-    addBtn.parentNode.insertBefore(form, addBtn);
-  }
-
-  function closeReplyForm() {
-    editReplyIdx = -1;
-    const form = document.getElementById('add-reply-form');
-    form.style.display = 'none';
-    document.getElementById('page-reply').appendChild(form);
-  }
-
-  function confirmReply() {
-    const keyword = document.getElementById('reply-keyword').value.trim();
-    const fuzzy   = document.getElementById('reply-fuzzy').checked;
-    const reply   = document.getElementById('reply-content').value.trim();
-    if (!keyword) { showToast('请输入关键词'); return; }
-    if (!reply)   { showToast('请输入回复内容'); return; }
-
-    if (editReplyIdx >= 0) {
-      config.autoReplies[editReplyIdx] = { keyword, fuzzy, reply };
-    } else {
-      config.autoReplies.push({ keyword, fuzzy, reply });
-    }
-    closeReplyForm();
-    renderReplies();
-    showToast(editReplyIdx >= 0 ? '✅ 规则已更新' : '✅ 规则已添加');
-  }
-
-  function removeReply(i) {
-    tg.showConfirm('确定删除这条自动回复规则？', ok => {
-      if (!ok) return;
-      config.autoReplies.splice(i, 1);
-      renderReplies();
-    });
   }
 
   // ───────────────────────────────────────────────────────

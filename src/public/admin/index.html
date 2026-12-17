@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261217-7" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261217-8" />
 </head>
 <body>
 <div class="wrap">
@@ -74,12 +74,6 @@
       <label class="f" for="knowledge">业务知识库（业务介绍 / 政策 / 常见问题，Markdown）</label>
       <textarea id="knowledge" placeholder="留空则使用默认知识文件 src/bot/ai/knowledge.md"></textarea>
       <div class="hint" id="kbHint"></div>
-    </div>
-
-    <div class="row">
-      <label class="f" for="supportUsername">客服号（Telegram @username）</label>
-      <input type="text" id="supportUsername" placeholder="@kefu001" autocomplete="off" />
-      <div class="hint">/start 消息会附带「联系客服」URL 按钮；支持 @username、t.me/xxx 或完整链接，留空则不显示</div>
     </div>
 
     <div class="row">
@@ -261,6 +255,11 @@
       <div class="hint">支持变量如 %firstname%；保存后立即生效</div>
     </div>
     <div class="row">
+      <label class="f" for="botEditSupport">客服号（Telegram @username）</label>
+      <input type="text" id="botEditSupport" autocomplete="off" placeholder="@kefu001" />
+      <div class="hint">/start 时附带「联系客服」URL 按钮；支持 @username、t.me/xxx 或完整链接，留空则沿用全局配置</div>
+    </div>
+    <div class="row">
       <label class="f" for="botEditOwner">主人用户名（可选）</label>
       <input type="text" id="botEditOwner" autocomplete="off" placeholder="@owner_username" />
       <div class="hint">填写后绑定该 Telegram 用户；留空表示不修改主人</div>
@@ -274,5 +273,5 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="/admin/admin.js?v=20261217-8"></script></body>
+<script src="/admin/admin.js?v=20261217-9"></script></body>
 </html>

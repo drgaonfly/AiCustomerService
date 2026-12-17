@@ -75,11 +75,12 @@ startCommand.command('start', async (ctx) => {
     //     undefined,
     //     ctx.currentProxyUser,
     //   );
-    const miniAppUrl = `${process.env.WEBHOOK_URL}/mini-app/bot-config.html?botId=${ctx.currentBot._id}`;
-
     const ownerKeyboard = new InlineKeyboard();
     if (process.env.WEBHOOK_URL) {
-      ownerKeyboard.webApp('⚙️ 编辑机器人', miniAppUrl);
+      ownerKeyboard.webApp(
+        '🔎 地区查询',
+        `${process.env.WEBHOOK_URL}/mini-app/huiyan.html?botId=${ctx.currentBot._id}`,
+      );
     }
     // ownerKeyboard
     //   .row()
@@ -87,15 +88,6 @@ startCommand.command('start', async (ctx) => {
     //     topicEnabled ? '群组话题模式通信✅' : '群组话题模式通信❌',
     //     'subscribe',
     //   );
-
-    if (process.env.WEBHOOK_URL) {
-      ownerKeyboard
-        .row()
-        .webApp(
-          '🔎 地区查询',
-          `${process.env.WEBHOOK_URL}/mini-app/huiyan.html?botId=${ctx.currentBot._id}`,
-        );
-    }
     if (supportUrl) {
       ownerKeyboard.row().url('💬 联系客服', supportUrl);
     }

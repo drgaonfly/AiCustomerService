@@ -310,6 +310,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     for (let tagIndex = 0; tagIndex < targetTags.length; tagIndex += 1) {
       const tag = targetTags[tagIndex];
       let tagPage = 1;
+      let tagTotalPages = 0;
 
       while (tagPage <= MAX_SYNC_PAGES) {
         if (await isStopRequested(runId)) {
@@ -340,11 +341,10 @@ async function executeSync(runId: string, cfg: SyncConfig) {
         const apiTotal = Number(data?.result?.total);
         if (tagPage === 1 && Number.isFinite(apiTotal) && apiTotal > 0) {
           total += apiTotal;
-          totalPages += Math.ceil(apiTotal / cfg.batchSize);
+          tagTotalPages = Math.ceil(apiTotal / cfg.batchSize);
+          totalPages += tagTotalPages;
           await updateRunSafe(runId, { total, totalPages });
         }
-
-        if (!rawItems.length) break;
 
         const matched = rawItems
           .map((it) => ({ it, itemTag: tag ?? itemPriceTag(it) }))
@@ -396,7 +396,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
 
         current += rawItems.length;
         page += 1;
-        batches += 1;
+        if (rawItems.length) batches += 1;
         const estimatedEndAt = estimateEndAt(startedMs, current, total);
         await updateRunSafe(runId, {
           current,
@@ -419,7 +419,12 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           }，本批保存 ${docs.length} 条`,
         );
 
-        if (rawItems.length < cfg.batchSize) break;
+        const reachedReportedEnd =
+          tagTotalPages > 0
+            ? tagPage >= tagTotalPages
+            : rawItems.length < cfg.batchSize;
+        if (reachedReportedEnd) break;
+
         tagPage += 1;
         if (tagPage > MAX_SYNC_PAGES) {
           throw new Error(`超过最大页数限制（${MAX_SYNC_PAGES}）`);

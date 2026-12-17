@@ -58,6 +58,7 @@ function buildConfigView(db: any) {
   const knowledge = dbKnowledge ?? readKnowledgeFile();
 
   return {
+    websiteName: String(process.env.WEBSITE_NAME || '').trim() || 'AI 客服管理',
     enabled,
     active: enabled && Boolean(effectiveKey),
     provider,

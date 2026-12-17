@@ -148,6 +148,10 @@ function fmtTime(iso) {
 }
 
 function renderConfig(data) {
+  const siteName = data.websiteName || "AI 客服管理";
+  document.title = siteName;
+  const siteHeading = $("siteName");
+  if (siteHeading) siteHeading.textContent = siteName;
   $("enabled").checked = data.enabled !== false;
   const sel = $("provider");
   if (Array.isArray(data.providers)) {

@@ -105,13 +105,17 @@ function albumCaption(it: any): string {
   return lines.join('\n').slice(0, 1024);
 }
 
-function albumKeyboard(query?: AiEntryQuery): InlineKeyboard | undefined {
+function albumKeyboard(
+  query?: AiEntryQuery,
+  botId?: string,
+): InlineKeyboard | undefined {
   const base = (process.env.WEBHOOK_URL || '').replace(/\/+$/, '');
   if (!base) return undefined;
   const params = new URLSearchParams();
   if (query?.province) params.set('province', query.province);
   if (query?.city) params.set('city', query.city);
   if (query?.priceTag) params.set('priceTag', String(query.priceTag));
+  if (botId) params.set('botId', botId);
   // 每次生成的链接都不同，避免 Telegram 复用已打开的小程序页面导致切换卡片不刷新
   params.set('_t', String(Date.now()));
   const qs = params.toString();
@@ -312,7 +316,12 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       { role: 'assistant' as const, content: reply.slice(0, 1000) },
     ].slice(-8);
 
-    const entryKb = attachEntry ? albumKeyboard(entryQuery) : undefined;
+    const entryKb = attachEntry
+      ? albumKeyboard(
+          entryQuery,
+          ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
+        )
+      : undefined;
     const sendText = async () => {
       await ctx.reply(reply, {
         link_preview_options: { is_disabled: true },

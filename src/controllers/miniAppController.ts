@@ -59,6 +59,28 @@ function verifyInitData(
   }
 }
 
+export async function verifyBotOwner(
+  initDataRaw: unknown,
+  botIdRaw: unknown,
+): Promise<boolean> {
+  const initData = typeof initDataRaw === 'string' ? initDataRaw : '';
+  const botId = typeof botIdRaw === 'string' ? botIdRaw.trim() : '';
+  if (!initData || !botId) return false;
+  try {
+    const bot = await Bot.findById(botId).select('token owner').lean();
+    if (!bot) return false;
+    const data = verifyInitData(initData, bot.token);
+    if (!data) return false;
+    const telegramUserId = JSON.parse(data.user || '{}').id;
+    const ownerBotUser = await BotUser.findById(bot.owner).lean();
+    return Boolean(
+      ownerBotUser && String(ownerBotUser.id) === String(telegramUserId),
+    );
+  } catch {
+    return false;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────
 // GET /api/mini-app/config
 // Header: x-init-data: <Telegram initData>

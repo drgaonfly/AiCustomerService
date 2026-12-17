@@ -4,6 +4,7 @@ import {
   saveAiConfig,
   listOnlineBots,
   createAdminBot,
+  updateAdminBot,
   restartAdminBot,
   stopAdminBot,
   deleteAdminBot,
@@ -24,6 +25,7 @@ router.get('/config', getAiConfig);
 router.put('/config', saveAiConfig);
 router.get('/bots', listOnlineBots);
 router.post('/bots', createAdminBot);
+router.put('/bots/:id', updateAdminBot);
 router.post('/bots/:id/restart', restartAdminBot);
 router.post('/bots/:id/stop', stopAdminBot);
 router.delete('/bots/:id', deleteAdminBot);

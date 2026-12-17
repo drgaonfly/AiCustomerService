@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261216-2" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261217-7" />
 </head>
 <body>
 <div class="wrap">
@@ -251,8 +251,23 @@
   </div>
 </div>
 
+<div id="botEditModal" class="modal" hidden>
+  <div class="modal-backdrop" data-edit-close></div>
+  <div class="modal-panel" role="dialog" aria-modal="true">
+    <h2>编辑机器人 <span id="botEditName" class="hint" style="margin:0;font-weight:400"></span></h2>
+    <div class="row">
+      <label class="f" for="botEditMessage">启动信息（客户 /start 时发送的文本）</label>
+      <textarea id="botEditMessage" style="min-height:180px" placeholder="找老师"></textarea>
+      <div class="hint">支持变量如 %firstname%；保存后立即生效</div>
+    </div>
+    <div class="foot">
+      <button type="button" class="gold" id="saveBotEdit">保存</button>
+      <button type="button" data-edit-close>取消</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
-<script src="/admin/admin.js?v=20261216-2"></script>
-</body>
+<script src="/admin/admin.js?v=20261217-5"></script></body>
 </html>

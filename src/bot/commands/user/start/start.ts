@@ -93,7 +93,7 @@ startCommand.command('start', async (ctx) => {
         .row()
         .webApp(
           '🔎 地区查询',
-          `${process.env.WEBHOOK_URL}/mini-app/huiyan.html`,
+          `${process.env.WEBHOOK_URL}/mini-app/huiyan.html?botId=${ctx.currentBot._id}`,
         );
     }
     if (supportUrl) {
@@ -169,7 +169,10 @@ startCommand.command('start', async (ctx) => {
   if (process.env.WEBHOOK_URL) {
     keyboard
       .row()
-      .webApp('🔎 地区查询', `${process.env.WEBHOOK_URL}/mini-app/huiyan.html`);
+      .webApp(
+        '🔎 地区查询',
+        `${process.env.WEBHOOK_URL}/mini-app/huiyan.html?botId=${ctx.currentBot._id}`,
+      );
   }
   if (supportUrl) {
     keyboard.row().url('💬 联系客服', supportUrl);

@@ -5,6 +5,7 @@ import { Bot as GrammyBot } from 'grammy';
 import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
 import Bot from '../models/bot';
+import BotUser from '../models/botUser';
 import {
   getBotPresence,
   pruneTracker,
@@ -264,7 +265,17 @@ function maskToken(token: string): string {
   return `****${tail}`;
 }
 
-function botView(b: any) {
+function ownerView(owner: any) {
+  if (!owner) return null;
+  return {
+    telegramId: owner.id || '',
+    userName: owner.userName || '',
+    firstName: owner.firstName || '',
+    lastName: owner.lastName || '',
+  };
+}
+
+function botView(b: any, owner?: any) {
   const enabled = b.isOnline !== false;
   const presence = getBotPresence(b.token || '');
   return {
@@ -273,6 +284,8 @@ function botView(b: any) {
     botName: b.botName || '',
     userName: b.userName || '',
     remark: b.remark || '',
+    message: b.message || '',
+    owner: ownerView(owner),
     tokenMasked: maskToken(b.token || ''),
     isCreatedByAdmin: Boolean(b.isCreatedByAdmin),
     enabled,
@@ -290,12 +303,24 @@ export async function listOnlineBots(_req: Request, res: Response) {
   pruneTracker();
   const bots = await Bot.find({})
     .select(
-      'token botName userName id remark isOnline isCreatedByAdmin createdAt',
+      'token botName userName id remark message owner isOnline isCreatedByAdmin createdAt',
     )
     .lean();
 
+  const ownerIds = Array.from(
+    new Set(
+      bots.map((b: any) => (b.owner ? String(b.owner) : '')).filter(Boolean),
+    ),
+  );
+  const owners = ownerIds.length
+    ? await BotUser.find({ _id: { $in: ownerIds } })
+        .select('id userName firstName lastName')
+        .lean()
+    : [];
+  const ownerMap = new Map(owners.map((o: any) => [String(o._id), o]));
+
   const list = bots
-    .map((b: any) => botView(b))
+    .map((b: any) => botView(b, b.owner ? ownerMap.get(String(b.owner)) : null))
     .sort((a, b) => {
       if (a.active !== b.active) return a.active ? -1 : 1;
       if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
@@ -408,6 +433,31 @@ export async function createAdminBot(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `创建机器人失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function updateAdminBot(req: Request, res: Response) {
+  try {
+    const bot = await Bot.findById(req.params.id);
+    if (!bot) {
+      res.status(404).json({ success: false, message: '机器人不存在' });
+      return;
+    }
+    if (req.body && req.body.message !== undefined) {
+      if (typeof req.body.message !== 'string') {
+        res.status(400).json({ success: false, message: '启动信息必须是文本' });
+        return;
+      }
+      bot.message = req.body.message;
+    }
+    await bot.save();
+    const fresh: any = await Bot.findById(bot._id).lean();
+    res.json({ success: true, message: '机器人已更新', data: botView(fresh) });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `更新失败：${err?.message || err}`,
     });
   }
 }

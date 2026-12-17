@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 import HuiyanAlbum from '../models/huiyanAlbum';
 import HuiyanSyncSetting, {
+  HUIYAN_ALLOWED_PRICE_TAGS,
   normalizePriceTags,
 } from '../models/huiyanSyncSetting';
 import HuiyanSyncRun, {
@@ -255,14 +256,28 @@ async function finishStopped(
   );
 }
 
-function priceTagLabel(tag: number) {
+function priceTagLabel(tag: number | null) {
+  if (tag === null) return '全部';
   return tag === 1 ? '中圈' : '大圈';
+}
+
+function itemPriceTag(it: any): number | null {
+  const raw = it?.priceTag;
+  if (raw === null || raw === undefined || String(raw).trim() === '') {
+    return 2;
+  }
+  const tag = Number(raw);
+  return tag === 1 || tag === 2 ? tag : null;
 }
 
 async function executeSync(runId: string, cfg: SyncConfig) {
   const startedMs = Date.now();
   const renewLease = createLeaseRenewer(runId);
   const selectedTags = cfg.priceTags?.length ? cfg.priceTags : [2];
+  const allSelected = HUIYAN_ALLOWED_PRICE_TAGS.every((tag) =>
+    selectedTags.includes(tag),
+  );
+  const targetTags: (number | null)[] = allSelected ? [null] : selectedTags;
   const intervalMs = Math.max(
     MIN_SYNC_INTERVAL_MS,
     Number(cfg.intervalMs) || MIN_SYNC_INTERVAL_MS,
@@ -292,8 +307,8 @@ async function executeSync(runId: string, cfg: SyncConfig) {
   });
 
   try {
-    for (let tagIndex = 0; tagIndex < selectedTags.length; tagIndex += 1) {
-      const tag = selectedTags[tagIndex];
+    for (let tagIndex = 0; tagIndex < targetTags.length; tagIndex += 1) {
+      const tag = targetTags[tagIndex];
       let tagPage = 1;
 
       while (tagPage <= MAX_SYNC_PAGES) {
@@ -331,11 +346,18 @@ async function executeSync(runId: string, cfg: SyncConfig) {
 
         if (!rawItems.length) break;
 
-        const matched = rawItems.filter((it) => matchesPriceTag(it, tag));
+        const matched = rawItems
+          .map((it) => ({ it, itemTag: tag ?? itemPriceTag(it) }))
+          .filter(
+            (x): x is { it: any; itemTag: number } =>
+              x.itemTag !== null && matchesPriceTag(x.it, x.itemTag),
+          );
         skipped += rawItems.length - matched.length;
         const now = new Date();
         const docs = matched
-          .map((it) => buildHuiyanAlbumDoc(it, runId, now, tag))
+          .map(({ it, itemTag }) =>
+            buildHuiyanAlbumDoc(it, runId, now, itemTag),
+          )
           .filter(Boolean) as any[];
         if (docs.length) {
           await updateRunSafe(runId, leasePatch());
@@ -409,7 +431,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
         }
       }
 
-      if (tagIndex < selectedTags.length - 1) {
+      if (tagIndex < targetTags.length - 1) {
         const shouldContinue = await waitWithStop(runId, intervalMs);
         if (!shouldContinue) {
           await finishStopped(runId, startedMs, stats());

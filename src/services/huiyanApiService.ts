@@ -157,7 +157,14 @@ export function normalizeAlbumQuery(input: any): HuiyanAlbumQuery {
   const current = Math.max(Number(input?.page?.current) || 1, 1);
   const workStatusRaw = Number(input?.workStatus);
 
-  const rawPriceTag = Number(input?.priceTag);
+  const rawPriceTagInput = input?.priceTag;
+  const rawPriceTag = Number(rawPriceTagInput);
+  const priceTag =
+    rawPriceTagInput === null
+      ? null
+      : rawPriceTag === 1 || rawPriceTag === 2
+        ? rawPriceTag
+        : 2;
 
   return {
     creatorId: nullable(input?.creatorId),
@@ -165,7 +172,7 @@ export function normalizeAlbumQuery(input: any): HuiyanAlbumQuery {
     city: str(input?.city),
     area: str(input?.area),
     keyword: str(input?.keyword),
-    priceTag: rawPriceTag === 1 || rawPriceTag === 2 ? rawPriceTag : 2,
+    priceTag,
     workStatus: Number.isFinite(workStatusRaw) ? workStatusRaw : 1,
     page: { size, current },
   };

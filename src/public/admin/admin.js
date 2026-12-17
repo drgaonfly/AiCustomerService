@@ -115,6 +115,27 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
+async function copyText(text) {
+  if (!text) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast(`已复制 ${text}`);
+  } catch {
+    toast("复制失败");
+  }
+}
+
 function fmtTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -239,6 +260,9 @@ async function clearKey() {
   }
 }
 
+let botsById = new Map();
+let editingBotId = "";
+
 function renderBots(data) {
   const total = data.total ?? (Array.isArray(data.bots) ? data.bots.length : 0);
   const enabledCount = data.enabledCount ?? data.onlineCount ?? 0;
@@ -247,6 +271,7 @@ function renderBots(data) {
     `<span class="stat">已启用<b>${enabledCount}</b></span>` +
     `<span class="stat">最近活跃<b>${data.activeCount ?? 0}</b></span>`;
   const list = Array.isArray(data.bots) ? data.bots : [];
+  botsById = new Map(list.map((b) => [String(b.id), b]));
   if (!list.length) {
     $("botList").innerHTML = `<div class="empty">暂无机器人</div>`;
     return;
@@ -255,14 +280,17 @@ function renderBots(data) {
     .map((b) => {
       const enabled = b.enabled !== false;
       const title = esc(b.botName || b.userName || "未命名机器人");
-      const rawHandle = String(b.userName || "").trim();
-      const handle = rawHandle ? (rawHandle.startsWith("@") ? esc(rawHandle) : `@${esc(rawHandle)}`) : "";
-      const subParts = [
-        handle,
-        b.telegramId ? `ID ${esc(b.telegramId)}` : "",
+      const rawHandle = String(b.userName || "").trim().replace(/^@+/, "");
+      const handle = rawHandle ? `@${rawHandle}` : "";
+      const metaParts = [
         b.tokenMasked ? `Token ${esc(b.tokenMasked)}` : "",
         b.remark ? esc(b.remark) : "",
       ].filter(Boolean);
+      const owner = b.owner || null;
+      const ownerRaw = String(owner?.userName || "").trim().replace(/^@+/, "");
+      const ownerHandle = ownerRaw ? `@${ownerRaw}` : "";
+      const ownerName = [owner?.firstName, owner?.lastName].filter(Boolean).join(" ").trim();
+      const ownerText = ownerHandle || ownerName || "未绑定";
       const modeText = b.mode === "polling" ? "轮询" : b.mode === "webhook" ? "Webhook" : "暂无活动";
       const statusText = !enabled ? "已停用" : b.active ? "在线" : "已启用";
       const statusCls = !enabled ? "off" : b.active ? "on" : "";
@@ -271,15 +299,22 @@ function renderBots(data) {
         : "已停止接收消息";
       const restartLabel = enabled ? "重启" : "启用";
       return `<div class="bot">
-        <div class="avatar">${esc(title.slice(0, 1).toUpperCase())}</div>
+        <button type="button" class="avatar"${handle ? ` data-copy="${esc(handle)}" title="点击复制 ${esc(handle)}"` : ' title="无 username"'}>${esc(title.slice(0, 1).toUpperCase())}</button>
         <div class="info">
           <div class="name">${title}${b.isCreatedByAdmin ? ' <span style="color:var(--gold);font-size:11px;font-weight:600">母机器人</span>' : ""}</div>
-          <div class="sub">${subParts.join(" · ")}</div>
+          <div class="sub">
+            ${metaParts.length ? `<span class="sub-meta">${metaParts.join(" · ")}</span>` : ""}
+          </div>
+          <div class="sub owner-line">
+            <span class="owner-prefix">主人</span>
+            <span>${esc(ownerText)}</span>
+          </div>
         </div>
         <div class="side">
           <span class="status ${statusCls}"><span class="dot"></span>${statusText}</span>
           <div>${modeText} · ${seen}</div>
           <div class="bot-actions">
+            <button type="button" data-action="edit" data-id="${esc(b.id)}">编辑</button>
             <button type="button" data-action="restart" data-id="${esc(b.id)}">${restartLabel}</button>
             ${enabled ? `<button type="button" class="danger" data-action="stop" data-id="${esc(b.id)}">停用</button>` : ""}
             <button type="button" class="danger" data-action="delete" data-id="${esc(b.id)}">删除</button>
@@ -330,6 +365,47 @@ async function addBot() {
     await loadBots();
   } catch (err) {
     toast(err?.message || "创建失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openBotEditModal(id) {
+  const b = botsById.get(String(id));
+  if (!b) {
+    toast("未找到机器人信息，请刷新后重试");
+    return;
+  }
+  editingBotId = String(b.id);
+  const label = b.botName || b.userName || "未命名机器人";
+  $("botEditName").textContent = label;
+  $("botEditMessage").value = b.message || "";
+  $("botEditModal").hidden = false;
+  setTimeout(() => $("botEditMessage").focus(), 30);
+}
+
+function closeBotEditModal() {
+  editingBotId = "";
+  $("botEditModal").hidden = true;
+}
+
+async function saveBotEdit() {
+  if (!editingBotId) return;
+  const btn = $("saveBotEdit");
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/admin/ai/bots/${encodeURIComponent(editingBotId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: $("botEditMessage").value }),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    toast(payload.message || "机器人已更新");
+    closeBotEditModal();
+    await loadBots();
+  } catch (err) {
+    toast(err?.message || "保存失败");
   } finally {
     btn.disabled = false;
   }
@@ -684,9 +760,27 @@ $("toggleNewBotToken").addEventListener("click", () => {
   $("toggleNewBotToken").textContent = show ? "🙈" : "👁";
 });
 $("botList").addEventListener("click", (e) => {
+  const copyEl = e.target.closest("[data-copy]");
+  if (copyEl) {
+    copyText(copyEl.dataset.copy || "");
+    return;
+  }
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
-  runBotAction(btn.dataset.id || "", btn.dataset.action || "");
+  const action = btn.dataset.action || "";
+  const id = btn.dataset.id || "";
+  if (action === "edit") {
+    openBotEditModal(id);
+    return;
+  }
+  runBotAction(id, action);
+});
+$("botEditModal").addEventListener("click", (e) => {
+  if (e.target.closest("[data-edit-close]")) closeBotEditModal();
+});
+$("saveBotEdit").addEventListener("click", saveBotEdit);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("botEditModal").hidden) closeBotEditModal();
 });
 $("newBotUserName").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addBot();

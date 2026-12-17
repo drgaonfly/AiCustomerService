@@ -32,6 +32,11 @@
   .bar-inner { max-width: 1180px; margin: 0 auto; padding: 12px 14px 12px; }
   .brand { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-bottom: 11px; }
   .brand::before { content: ""; width: 7px; height: 19px; border-radius: 4px; background: linear-gradient(180deg, #f2d49b, #c99547); }
+  .owner-edit-btn {
+    margin-left: auto; border: 1px solid rgba(233,184,114,.45); background: var(--gold-soft);
+    color: var(--gold); border-radius: 9px; padding: 5px 10px; font: inherit;
+    font-size: 12px; font-weight: 600; letter-spacing: 0; cursor: pointer;
+  }
   .filters { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) auto; gap: 8px; }
   .filters.id-row { grid-template-columns: 1fr; margin-top: 8px; }
   .ctl {
@@ -240,6 +245,16 @@
   }
   .muted { color: var(--muted); font-size: 13px; }
   .para { margin: 0 0 8px; color: #c3cdd9; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .owner-panel { max-width: 560px; }
+  .owner-body { padding: 16px; }
+  .owner-textarea {
+    width: 100%; min-height: 180px; resize: vertical; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    padding: 12px; font: inherit; font-size: 14px; line-height: 1.6; outline: none;
+  }
+  .owner-textarea:focus { border-color: rgba(233,184,114,.55); }
+  .owner-foot { display: flex; align-items: stretch; gap: 8px; padding: 0 16px 16px; }
+  .owner-foot .btn { height: 42px; display: flex; align-items: center; justify-content: center; padding: 0 12px; }
 
   .toast {
     position: fixed; left: 50%; bottom: 34px; z-index: 80; transform: translate(-50%, 16px);
@@ -264,7 +279,9 @@
 <body>
 <header class="bar">
   <div class="bar-inner">
-    <div class="brand">地区查询</div>
+    <div class="brand">地区查询
+      <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>✎ 编辑启动信息</button>
+    </div>
     <div class="seg" id="priceTag" role="tablist" aria-label="分类">
       <button type="button" class="seg-btn active" data-tag="2">大圈</button>
       <button type="button" class="seg-btn" data-tag="1" disabled>中圈</button>
@@ -314,6 +331,24 @@
   </div>
 </div>
 
+<div id="ownerModal" class="sheet owner-sheet" hidden>
+  <div class="sheet-backdrop" data-owner-close></div>
+  <div class="sheet-panel owner-panel" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <h2>编辑启动信息</h2>
+      <button type="button" class="icon-btn" data-owner-close aria-label="关闭">✕</button>
+    </div>
+    <div class="owner-body">
+      <p class="muted" style="margin:0 0 10px">客户发送 /start 时看到的启动信息文本。</p>
+      <textarea id="ownerMessageInput" class="owner-textarea" placeholder="找老师"></textarea>
+    </div>
+    <div class="owner-foot">
+      <button type="button" class="btn" data-owner-close>取消</button>
+      <button type="button" class="btn gold" id="ownerSaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -329,7 +364,10 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const PROVINCES = ["北京","天津","河北","山西","内蒙古","辽宁","吉林","黑龙江","上海","江苏","浙江","安徽","福建","江西","山东","河南","湖北","湖南","广东","广西","海南","重庆","四川","贵州","云南","西藏","陕西","甘肃","青海","宁夏","新疆","香港","澳门","台湾"];
 const CONTACT_LABELS = { wechat: "微信", qq: "QQ", tg: "Telegram", phone: "电话", helper: "客服", cloudChat: "云聊", startChat: "直聊", uu: "UU", other: "其他" };
 const PAGE_SIZE = 12;
+const MINI_BOT_ID = (new URLSearchParams(location.search).get("botId") || "").trim();
 
+let isOwner = false;
+let ownerStartMessage = "";
 let items = [];
 let total = 0;
 let pages = 1;
@@ -432,6 +470,26 @@ function idChipHtml(it) {
 function imagesOf(it) { return (Array.isArray(it.images) ? it.images : []).filter((x) => x && x.url); }
 function videosOf(it) { return (Array.isArray(it.videos) ? it.videos : []).filter((x) => x && x.url); }
 
+function priceDetails(it) {
+  const rows = [];
+  const positive = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const price = positive(it.price);
+  if (price) rows.push({ label: "价格", text: `¥${price}` });
+  const priceP = positive(it.priceP);
+  const durP = positive(it.pricePDuration);
+  if (priceP) rows.push({ label: "价格P", text: `¥${priceP}${durP ? ` / ${durP} 分钟` : ""}` });
+  const pricePP = positive(it.pricePP);
+  const durPP = positive(it.pricePPDuration);
+  if (pricePP) rows.push({ label: "价格PP", text: `¥${pricePP}${durPP ? ` / ${durPP} 分钟` : ""}` });
+  return rows;
+}
+
+function mainPriceText(it) {
+  if (!isOwner) return "";
+  const n = Number(it.price);
+  return Number.isFinite(n) && n > 0 ? `¥${n}` : "";
+}
+
 function cardHtml(it, i) {
   const imgs = imagesOf(it);
   const vids = videosOf(it);
@@ -472,6 +530,7 @@ function cardHtml(it, i) {
     ${strip ? `<div class="media-strip">${strip}</div>` : ""}
     <div class="card-body">
       ${idChipHtml(it)}
+      ${mainPriceText(it) ? `<div class="price">${esc(mainPriceText(it))}</div>` : ""}
       ${specs.length ? `<div class="chips">${specs.map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : ""}
       ${loc ? `<div class="loc">${esc(loc)}</div>` : ""}
       ${tags.length ? `<div class="chips">${tags.map((s) => `<span class="chip gold">${esc(s)}</span>`).join("")}</div>` : ""}
@@ -491,6 +550,9 @@ function infoHtml(it) {
   if (specs.length) rows.push(["基本信息", esc(specs.join(" · "))]);
   const loc = [it.province, it.city, it.area].filter(Boolean).join(" ");
   if (loc) rows.push(["地区", esc(loc)]);
+  if (isOwner) {
+    priceDetails(it).forEach(({ label, text }) => rows.push([label, esc(text)]));
+  }
   const tags = (Array.isArray(it.serviceTags) ? it.serviceTags : []).filter(Boolean).slice(0, 8);
   if (tags.length) rows.push(["标签", tags.map((s) => `<span class="chip">${esc(s)}</span>`).join("")]);
   if (Number(it.views) > 0) rows.push(["浏览", esc(String(it.views))]);
@@ -504,17 +566,25 @@ function contactsHtml(it) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return `<div class="muted">暂未提供联系方式</div>`;
   const rows = [];
   const push = (label, value) => {
-    const masked = "*".repeat(String(value).trim().length);
-    rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">${esc(masked)}</span></div>`);
+    if (isOwner) {
+      const text = String(value).trim();
+      rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">${esc(text)}</span><button type="button" class="copy" data-copy="${esc(text)}">复制</button></div>`);
+      return;
+    }
+    rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">****</span></div>`);
   };
   Object.entries(CONTACT_LABELS).forEach(([k, label]) => {
     const v = c[k];
-    if (typeof v === "string" && v.trim() !== "") push(label, v.trim());
+    if (typeof v === "string" || typeof v === "number") {
+      if (String(v).trim() !== "") push(label, String(v).trim());
+    }
   });
   Object.keys(c).forEach((k) => {
     if (k in CONTACT_LABELS) return;
     const v = c[k];
-    if (typeof v === "string" && v.trim() !== "") push(k, v.trim());
+    if (typeof v === "string" || typeof v === "number") {
+      if (String(v).trim() !== "") push(k, String(v).trim());
+    }
   });
   return rows.length ? rows.join("") : `<div class="muted">暂未提供联系方式</div>`;
 }
@@ -577,7 +647,7 @@ function openSheet(i, toContact = false, startSlide = 0) {
 
 function closeSheet() {
   $("sheet").hidden = true;
-  document.body.classList.remove("locked");
+  if ($("ownerModal").hidden) document.body.classList.remove("locked");
   openIndex = -1;
   try { tg?.BackButton?.hide(); } catch {}
 }
@@ -640,6 +710,63 @@ async function copyText(text) {
   toast("已复制");
 }
 
+async function detectOwner() {
+  if (!MINI_BOT_ID || !tg?.initData) return;
+  try {
+    const res = await fetch("/api/mini-app/config", {
+      headers: { "x-init-data": tg.initData, "x-bot-id": MINI_BOT_ID },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    isOwner = true;
+    ownerStartMessage = data.message || "";
+    $("ownerEditBtn").hidden = false;
+  } catch {}
+}
+
+function openOwnerEdit() {
+  if (!isOwner) return;
+  $("ownerMessageInput").value = ownerStartMessage;
+  $("ownerModal").hidden = false;
+  document.body.classList.add("locked");
+  try { tg?.BackButton?.show(); } catch {}
+  setTimeout(() => $("ownerMessageInput").focus(), 30);
+}
+
+function closeOwnerEdit() {
+  $("ownerModal").hidden = true;
+  if ($("sheet").hidden) {
+    document.body.classList.remove("locked");
+    try { tg?.BackButton?.hide(); } catch {}
+  }
+}
+
+async function saveOwnerMessage() {
+  if (!isOwner) return;
+  const btn = $("ownerSaveBtn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/mini-app/config", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-init-data": tg?.initData || "",
+        "x-bot-id": MINI_BOT_ID,
+      },
+      body: JSON.stringify({ message: $("ownerMessageInput").value }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.message || `保存失败（HTTP ${res.status}）`);
+    ownerStartMessage = $("ownerMessageInput").value;
+    closeOwnerEdit();
+    toast("启动信息已保存");
+  } catch (err) {
+    toast(err?.message || "保存失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function skeleton() {
   $("pager").innerHTML = "";
   $("list").innerHTML = Array.from({ length: 6 }, () => `
@@ -700,9 +827,14 @@ async function load(page, append = false) {
     $("pager").innerHTML = `<span class="pg-info">加载中…</span>`;
   }
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (isOwner && tg?.initData && MINI_BOT_ID) {
+      headers["x-init-data"] = tg.initData;
+      headers["x-bot-id"] = MINI_BOT_ID;
+    }
     const res = await fetch("/api/huiyan/albums", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ query: buildQuery(page) }),
     });
     const payload = await res.json().catch(() => ({}));
@@ -822,11 +954,21 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
     if (e.target.closest("[data-close]")) closeSheet();
   });
 
+  $("ownerEditBtn").addEventListener("click", openOwnerEdit);
+  $("ownerSaveBtn").addEventListener("click", saveOwnerMessage);
+  $("ownerModal").addEventListener("click", (e) => {
+    if (e.target.closest("[data-owner-close]")) closeOwnerEdit();
+  });
+
   $("sheetGallery").addEventListener("scroll", updateGalleryNav);
   $("galPrev").addEventListener("click", () => goSlide(-1));
   $("galNext").addEventListener("click", () => goSlide(1));
 
   document.addEventListener("keydown", (e) => {
+    if (!$("ownerModal").hidden) {
+      if (e.key === "Escape") closeOwnerEdit();
+      return;
+    }
     if ($("sheet").hidden) return;
     if (e.key === "Escape") closeSheet();
     else if (e.key === "ArrowLeft") goSlide(-1);
@@ -838,7 +980,15 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
     if (el && el.tagName === "IMG") el.classList.add("broken");
   }, true);
 
-  try { tg?.BackButton?.onClick(() => closeSheet()); } catch {}
+  try {
+    tg?.BackButton?.onClick(() => {
+      if (!$("ownerModal").hidden) {
+        closeOwnerEdit();
+        return;
+      }
+      closeSheet();
+    });
+  } catch {}
 
   // 小程序被复用时，若地址变化则按新编号重新加载
   const syncFromLocation = () => {
@@ -855,6 +1005,9 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   try {
     tg?.onEvent?.("activated", syncFromLocation);
   } catch {}
+
+  // 先验证是否为机器人 owner（owner 可编辑启动信息并查看价格/联系方式）
+  await detectOwner();
 
   // 打开页面即按「全国」加载首屏
   load(1);

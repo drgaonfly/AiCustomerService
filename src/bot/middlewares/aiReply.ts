@@ -247,10 +247,15 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
 
   for (let start = 0; start < allMedia.length; start += CHUNK_SIZE) {
     const chunk = allMedia.slice(start, start + CHUNK_SIZE);
-    const downloaded = await mapLimit(chunk, 1, async (m) => ({
-      m,
-      src: await mediaSource(m.url, m.sourceUrl),
-    }));
+    const deadline = Date.now() + 15_000;
+    const downloaded = await mapLimit(chunk, 1, async (m) => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 500) return { m, src: null };
+      return {
+        m,
+        src: await mediaSource(m.url, Math.min(remaining, 15_000)),
+      };
+    });
 
     const good: any[] = [];
     for (const r of downloaded) {
@@ -288,6 +293,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
     return;
   }
   busyUsers.add(userId);
+  debug('收到私聊消息 user=%d len=%d', userId, text.length);
 
   await ctx.replyWithChatAction('typing').catch(() => {});
   const history = Array.isArray(ctx.session.aiHistory)
@@ -304,6 +310,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       {
         shownAlbumIds,
         onSearchStart: async (leadText?: string) => {
+          debug('AI 准备查询并发送等待话术 user=%d', userId);
           if (waitingSent) return;
           waitingSent = true;
           await ctx.reply(leadText || waitingPhrase()).catch(() => {});
@@ -340,10 +347,17 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       albums.push(it);
     }
 
+    debug(
+      'AI 回复已生成 user=%d items=%d attachEntry=%s',
+      userId,
+      albums.length,
+      Boolean(attachEntry),
+    );
     if (!albums.length) {
       await sendText();
     } else {
       for (const it of albums) {
+        debug('发送推荐卡片 user=%d album=%s', userId, albumKey(it));
         await sendAlbumCard(ctx, it);
       }
       // 推荐卡片发完后，再发总结话术 + 地区查询按钮
@@ -358,6 +372,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
         ...Array.from(newIds).map((id) => ({ id, at: now })),
       ].slice(-SHOWN_MAX);
     }
+    debug('AI 回复发送完成 user=%d', userId);
   } catch (err: any) {
     debug('AI 回复失败: %s', err?.message || err);
     await ctx

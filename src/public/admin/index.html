@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261217-8" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261217-12" />
 </head>
 <body>
 <div class="wrap">
@@ -273,5 +273,57 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="/admin/admin.js?v=20261217-10"></script></body>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let toastTimer;
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+async function copyText(text) {
+  if (!text) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast(`已复制 ${text}`);
+  } catch {
+    toast("复制失败");
+  }
+}
+
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const diff = Date.now() - d.getTime();
+  if (diff < 60e3) return "刚刚";
+  if (diff < 3600e3) return `${Math.floor(diff / 60e3)} 分钟前`;
+  if (diff < 86400e3) return `${Math.floor(diff / 3600e3)} 小时前`;
+  return d.toLocaleString("zh-CN", { hour12: false });
+}
+</script>
+<script src="/admin/config.js?v=20261217-11"></script>
+<script src="/admin/bots.js?v=20261217-11"></script>
+<script src="/admin/sync.js?v=20261217-11"></script>
+<script src="/admin/messages.js?v=20261217-11"></script>
+<script src="/admin/analytics.js?v=20261217-11"></script>
+<script src="/admin/admin.js?v=20261217-11"></script></body>
 </html>

@@ -140,15 +140,16 @@
   .analytics-tag-row .tag-name { color: var(--muted); }
   .analytics-tag-row .tag-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .analytics-tag-row .tag-val b { color: var(--text); font-size: 14px; margin-right: 4px; }
-  .analytics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .analytics-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
   @media (max-width: 720px) { .analytics-grid { grid-template-columns: 1fr; } }
-  .analytics-sub { font-size: 13px; font-weight: 600; margin-bottom: 9px; }
-  .analytics-list { display: flex; flex-direction: column; gap: 7px; max-height: 420px; overflow: auto; padding-right: 4px; }
-  .dist-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 106px; gap: 8px; align-items: center; font-size: 12.5px; }
+  .analytics-sub { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .analytics-sub::before { content: ""; width: 3px; height: 13px; border-radius: 2px; background: linear-gradient(180deg, #f2d49b, #c99547); }
+  .analytics-list { display: flex; flex-direction: column; gap: 8px; }
+  .dist-row { display: grid; grid-template-columns: minmax(72px, 110px) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12.5px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .dist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dist-bar { height: 8px; background: var(--card2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
-  .dist-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d8a455, #f2d49b); border-radius: inherit; }
-  .dist-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dist-bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .dist-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c99547, #f2d49b); border-radius: inherit; }
+  .dist-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 72px; }
   .dist-val b { color: var(--text); margin-right: 4px; }
   .change-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
   @media (max-width: 680px) { .change-cards { grid-template-columns: repeat(2, 1fr); } }

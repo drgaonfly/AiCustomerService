@@ -247,15 +247,10 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
 
   for (let start = 0; start < allMedia.length; start += CHUNK_SIZE) {
     const chunk = allMedia.slice(start, start + CHUNK_SIZE);
-    const deadline = Date.now() + 15_000;
-    const downloaded = await mapLimit(chunk, 1, async (m) => {
-      const remaining = deadline - Date.now();
-      if (remaining <= 500) return { m, src: null };
-      return {
-        m,
-        src: await mediaSource(m.url, Math.min(remaining, 15_000)),
-      };
-    });
+    const downloaded = await mapLimit(chunk, 1, async (m) => ({
+      m,
+      src: await mediaSource(m.url),
+    }));
 
     const good: any[] = [];
     for (const r of downloaded) {

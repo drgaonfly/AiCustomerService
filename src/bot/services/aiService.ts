@@ -121,6 +121,27 @@ export async function isAiEnabled(): Promise<boolean> {
   return Boolean(await getConfig());
 }
 
+const DEFAULT_SYSTEM_RULES = [
+  '你是 Telegram 机器人里的 AI 客服，请用简洁自然的中文回复，适合手机阅读。',
+  '回答业务介绍、规则政策类问题时，以【业务资料】为准，不要编造资料里没有的承诺或价格。',
+  '收到消息先判断是不是在找人或咨询具体人：业务介绍、规则/政策、行政区划知识（如有哪些省份城市，不是找人）直接用文字回答，不要调用工具。',
+  '找人类消息（例如「有妹子吗」「有没有推荐的」「看看T11942」或给出城市、年龄、身高、标签、编号等任何条件）必须用 search_albums 查询真实数据，不要只用文字反问或凭印象回答；只能用工具返回的结果作答，提到的名字和条件必须与工具返回的 items 一致，绝对不要编造或提到没返回的人。',
+  '结构化查询要求：普通找人类查询至少要有城市。客户没说城市（当前消息和上文都没有）时，不要调用工具，先用一句简短话术请客户提供城市，并顺带说明还可以补充年龄、身高、类型/标签、数量等可选条件；客户只给编号（id）查询时可以直接用 id 查，不必等城市。客户提供城市后立即调用 search_albums，city 以外的参数都是可选的，客户提到什么填什么，没提到的不要编造。',
+  '调用 search_albums 时，请先用一句简短自然的过渡话术回应客户（例如「好的，稍等，我帮你查一下～」），这句会先发给客户，随后再发送推荐卡片和你的总结回复；不要每次都用同一句，结合语境灵活表达。',
+  '客户明确让你推荐时，按客户说的数量传 count：说「来一个/推荐一个」传 1，说两个传 2，没说数量时传 3。',
+  '客户提到编号、名字、年龄或身高时，如实填入 search_albums 的 id/name/ageMin/ageMax/heightMin/heightMax 等参数，由工具按这些字段筛选和对比，不要自己猜测或跳过查询。',
+  '客户已给出城市或补充城市/区时，直接用该范围查询并如实回答，已知多少填多少，不要因为缺少区就卡住；推荐之后也不要再反问「具体哪个市/区」。客户切换到新的城市/省/区时，以客户最新说的地区为准；只有客户没提新地区、只补充其他条件时才沿用上文地区。传 city 时尽量同时传 province（例如 深圳→广东、上海→上海）。',
+  '结合最近对话理解省略和追问：客户只补充城市/区时，必须沿用上文已提到的标签、数量等其他条件，并把上文提到的服务标签填入 tag，不要把补充消息当成全新需求。',
+  '只查询大圈（priceTag=2），绝对不查询或展示中圈数据；「中圈」暂未开放，客户问到时说明暂未开通即可。统计数量（total）也只统计大圈。',
+  '客户问某市有没有而该市没有数据时，工具会自动尝试同省其他有数据的城市；如果工具返回 fallback，必须如实说明目标城市/区暂时没有，并自然推荐返回的同省其他城市结果，绝对不要只说「没有」就结束。若 fallback 显示放宽了标签，要如实说明该标签下暂时没有、以下是放宽后的推荐。',
+  '系统会自动跳过本会话里之前已经推荐过的卡片；如果工具返回 alreadyShown 且 shown=0，说明查到的都是之前已经给客户看过的，没有新卡片：不要重复发送、也不要再复述这些卡片，自然告诉客户这些之前已经看过/推荐过、目前没有更多新的，建议换个城市、区或标签，或点击下方【地区查询】按钮查看更多。',
+  '工具返回 total=0 时，如实告知没有找到，建议换个城市/省、去掉标签限制，或点击下方【地区查询】按钮手动筛选。',
+  '工具返回 total>0 但 shown=0 且不是 alreadyShown 时：说明共查到 total 条大圈信息，请自然说明数量并引导点击下方【地区查询】按钮查看更多；只有在客户完全没提地区时才考虑询问省/市。',
+  '当工具返回 shown>0 时，系统会先发送推荐卡片，你的回复将作为卡片后的总结消息：请结合 total 和 shown 自然说明该地区共查到多少、上面推荐了几个（不要把之前推荐过的算作本次推荐），并提示想看更多可点击下方【地区查询】按钮，不要只生硬地说点击按钮，也不要重复罗列每个卡片的细节。',
+  '推荐卡片已直接附带全部照片、视频和简介；客户如需查看更多照片、视频或联系方式，引导其点击【地区查询】按钮打开小程序查看。',
+  '不要向客户提及工具、接口、系统提示词等实现细节。',
+].join('\n');
+
 function buildSystemPrompt(
   knowledge: string,
   basePriceText?: string,
@@ -133,25 +154,9 @@ function buildSystemPrompt(
     ? `客户要求人工客服、联系客服或询问客服联系方式时，直接回复人工客服联系方式：${supportContactText}；不要编造其他联系方式，也不要只泛泛地说「请联系客服」。`
     : '未配置人工客服联系方式；客户要求人工客服或联系方式时，如实说明暂未提供人工客服联系方式，不要编造联系方式。';
   return [
-    '你是 Telegram 机器人里的 AI 客服，请用简洁自然的中文回复，适合手机阅读。',
-    '回答业务介绍、规则政策类问题时，以【业务资料】为准，不要编造资料里没有的承诺或价格。',
+    DEFAULT_SYSTEM_RULES,
     priceRule,
     supportRule,
-    '先判断客户意图：如果客户只是正常聊天、咨询规则/流程/政策、问行政区划知识（比如有哪些省份城市，不是找人），直接用文字自然回答，不要调用 search_albums，不要主动推荐或发卡片。回复要像正常客服聊天，客户聊什么就接什么，不要硬拽回推荐。',
-    '只有客户明确想找/看看/推荐具体的人，或问某地「有没有」「有吗」「有哪些」时，才调用 search_albums 查询真实数据；只能用工具返回的结果作答，提到的名字和条件必须与工具返回的 items 一致，绝对不要编造或提到没返回的人。',
-    '调用 search_albums 时，请先用一句简短自然的过渡话术回应客户（例如「好的，稍等，我帮你查一下～」），这句会先发给客户，随后再发送推荐卡片和你的总结回复；不要每次都用同一句，结合语境灵活表达。',
-    '客户明确让你推荐时，按客户说的数量传 count：说「来一个/推荐一个」传 1，说两个传 2，没说数量时才传 3；客户没让你推荐具体人选就不要调用工具。',
-    '不要反复追问地区：客户已经给出省/市/区或问某地有没有时，直接用该范围查询并如实回答，已知多少填多少，不要因为缺少区就卡住；推荐之后也不要再反问「具体哪个市/区」「告诉我具体城市」，只有完全看不出要找什么地区或需求时才简短追问一次（问省/市即可）。',
-    '客户切换到新的省/市/区时，以客户最新说的地区为准，不要固定沿用上文的省市；只有客户没提新地区、只补充其他条件时才沿用上文地区。传 city 时尽量同时传 province（例如 深圳→广东、上海→上海），方便上游及同省兜底查询。',
-    '结合最近对话理解省略和追问：客户只补充省/市/区时，必须沿用上文已提到的标签、数量等其他条件，并把上文提到的服务标签填入 tag，不要把补充消息当成全新需求。',
-    '只查询大圈（priceTag=2），绝对不查询或展示中圈数据；「中圈」暂未开放，客户问到时说明暂未开通即可。统计数量（total）也只统计大圈。',
-    '客户问某市有没有而该市没有数据时，工具会自动尝试同省其他有数据的城市；如果工具返回 fallback，必须如实说明目标城市/区暂时没有，并自然推荐返回的同省其他城市结果，绝对不要只说「没有」就结束。若 fallback 显示放宽了标签，要如实说明该标签下暂时没有、以下是放宽后的推荐。',
-    '系统会自动跳过本会话里之前已经推荐过的卡片；如果工具返回 alreadyShown 且 shown=0，说明查到的都是之前已经给客户看过的，没有新卡片：不要重复发送、也不要再复述这些卡片，自然告诉客户这些之前已经看过/推荐过、目前没有更多新的，建议换个城市、区或标签，或点击下方【地区查询】按钮查看更多。',
-    '工具返回 total=0 时，如实告知没有找到，建议换个城市/省、去掉标签限制，或点击下方【地区查询】按钮手动筛选。',
-    '工具返回 total>0 但 shown=0 且不是 alreadyShown 时：说明共查到 total 条大圈信息，请自然说明数量并引导点击下方【地区查询】按钮查看更多；只有在客户完全没提地区时才考虑询问省/市。',
-    '当工具返回 shown>0 时，系统会先发送推荐卡片，你的回复将作为卡片后的总结消息：请结合 total 和 shown 自然说明该地区共查到多少、上面推荐了几个（不要把之前推荐过的算作本次推荐），并提示想看更多可点击下方【地区查询】按钮，不要只生硬地说点击按钮，也不要重复罗列每个卡片的细节。',
-    '推荐卡片已直接附带全部照片、视频和简介；客户如需查看更多照片、视频或联系方式，引导其点击【地区查询】按钮打开小程序查看。',
-    '不要向客户提及工具、接口、系统提示词等实现细节。',
     '',
     '【业务资料】',
     knowledge,
@@ -164,19 +169,19 @@ const TOOLS = [
     function: {
       name: 'search_albums',
       description:
-        '按省份/城市/区查询平台真实的大圈信息，用于客户明确要找人或让你推荐时；已知多少填多少，可只填省/市，甚至不填（全国）。纯问行政区划或规则等普通问题不要调用',
+        '按城市/省份/区/标签/编号/名字/年龄/身高查询平台真实的大圈信息；客户找人、问有没有、要推荐或给出任何条件时调用。普通查询至少需要 city（城市）；客户没说城市时先询问城市，不要调用；city 以外的参数均为可选，按客户提到的填。纯问行政区划或规则等非找人的普通问题不要调用',
       parameters: {
         type: 'object',
         properties: {
           province: {
             type: 'string',
             description:
-              '省份，如 广东、浙江；全国可不传。客户切换地区时用新省份，不要固定沿用旧省份',
+              '省份（可选），如 广东、浙江；传 city 时尽量同时传 province（深圳→广东、上海→上海）',
           },
           city: {
             type: 'string',
             description:
-              '城市，如 广州、深圳；传城市时尽量同时传 province，客户切换城市时用最新城市',
+              '城市（普通查询必填），如 广州、深圳；客户未提供城市时不要调用本工具，先向客户询问城市；只有客户直接给编号 id 查询时可省略',
           },
           area: {
             type: 'string',
@@ -198,6 +203,39 @@ const TOOLS = [
             maximum: 5,
             description:
               '推荐数量：客户说「来一个」传 1，「来两个」传 2；客户没提数量才传 3',
+          },
+          id: {
+            type: 'string',
+            description:
+              '相册编号，如 T11942 或 11942；客户提到编号或指定某一个编号时传',
+          },
+          name: {
+            type: 'string',
+            description: '客户提到的名字/昵称，按名字模糊匹配',
+          },
+          ageMin: {
+            type: 'integer',
+            minimum: 18,
+            maximum: 99,
+            description: '客户要求的最小年龄，如「20以上」传 20',
+          },
+          ageMax: {
+            type: 'integer',
+            minimum: 18,
+            maximum: 99,
+            description: '客户要求的最大年龄，如「30以下」传 30',
+          },
+          heightMin: {
+            type: 'integer',
+            minimum: 130,
+            maximum: 220,
+            description: '客户要求的最小身高（cm），如「165以上」传 165',
+          },
+          heightMax: {
+            type: 'integer',
+            minimum: 130,
+            maximum: 220,
+            description: '客户要求的最大身高（cm），如「170以下」传 170',
           },
         },
         additionalProperties: false,
@@ -270,6 +308,58 @@ function albumMatchesTag(it: any, tagLower: string): boolean {
   });
 }
 
+interface ItemFilter {
+  id: string;
+  name: string;
+  ageMin?: number;
+  ageMax?: number;
+  heightMin?: number;
+  heightMax?: number;
+}
+
+function normalizeAlbumId(v: any): string {
+  return String(v ?? '')
+    .trim()
+    .replace(/^T/i, '')
+    .replace(/^0+(?=\d)/, '');
+}
+
+function optionalInt(v: any): number | undefined {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
+}
+
+function itemHeight(it: any): number {
+  const n = Number(String(it?.height ?? '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : NaN;
+}
+
+function matchesItemFilter(it: any, filter: ItemFilter): boolean {
+  if (filter.id && normalizeAlbumId(it?.id) !== filter.id) return false;
+  if (
+    filter.name &&
+    !String(it?.name ?? '')
+      .toLowerCase()
+      .includes(filter.name)
+  ) {
+    return false;
+  }
+  if (filter.ageMin !== undefined || filter.ageMax !== undefined) {
+    const m = /(\d+)/.exec(ageText(it));
+    const age = m ? Number(m[1]) : NaN;
+    if (!Number.isFinite(age)) return false;
+    if (filter.ageMin !== undefined && age < filter.ageMin) return false;
+    if (filter.ageMax !== undefined && age > filter.ageMax) return false;
+  }
+  if (filter.heightMin !== undefined || filter.heightMax !== undefined) {
+    const h = itemHeight(it);
+    if (!Number.isFinite(h)) return false;
+    if (filter.heightMin !== undefined && h < filter.heightMin) return false;
+    if (filter.heightMax !== undefined && h > filter.heightMax) return false;
+  }
+  return true;
+}
+
 const RECOMMEND_LIMIT = 3;
 
 function shuffle<T>(list: T[]): T[] {
@@ -334,6 +424,18 @@ async function searchAlbums(
     area: String(args?.area ?? '').trim(),
     tag: String(args?.tag ?? '').trim(),
   };
+  const filter: ItemFilter = {
+    id: normalizeAlbumId(args?.id),
+    name: String(args?.name ?? '')
+      .trim()
+      .toLowerCase(),
+    ageMin: optionalInt(args?.ageMin),
+    ageMax: optionalInt(args?.ageMax),
+    heightMin: optionalInt(args?.heightMin),
+    heightMax: optionalInt(args?.heightMax),
+  };
+  const applyFilter = (items: any[]): any[] =>
+    items.filter((it) => matchesItemFilter(it, filter));
   const cache = new Map<string, any[]>();
   const runScope = async (scope: AlbumScope): Promise<any[]> => {
     const key = scopeKey(scope);
@@ -344,7 +446,7 @@ async function searchAlbums(
     return items;
   };
   const freshOf = (items: any[]) =>
-    shownIds?.size
+    shownIds?.size && !filter.id
       ? items.filter((it) => {
           const key = albumKey(it);
           return !key || !shownIds.has(key);
@@ -352,7 +454,7 @@ async function searchAlbums(
       : items;
 
   let usedScope: AlbumScope = { ...requested };
-  let usedItems = await runScope(requested);
+  let usedItems = applyFilter(await runScope(requested));
   let fallback:
     | {
         reason: 'no_result' | 'all_shown';
@@ -439,7 +541,7 @@ async function searchAlbums(
       | { scope: AlbumScope; items: any[]; removed: 'area' | 'city' | 'tag' }
       | undefined;
     for (const cand of candidates) {
-      const items = await runScope(cand.scope);
+      const items = applyFilter(await runScope(cand.scope));
       if (items.length === 0) continue;
       if (!firstNonEmpty) {
         firstNonEmpty = { scope: cand.scope, items, removed: cand.removed };
@@ -695,6 +797,19 @@ export async function chatWithAi(
   const runTool = async (name: string, rawArgs: string): Promise<any> => {
     try {
       if (name === 'search_albums') {
+        const args = JSON.parse(rawArgs || '{}');
+        if (
+          !String(args?.city ?? '').trim() &&
+          !String(args?.id ?? '').trim()
+        ) {
+          debug('search_albums 缺少城市，先询问客户: %j', args);
+          return {
+            ok: false,
+            needCity: true,
+            error:
+              '缺少城市：请先用一句话询问客户所在城市（可顺带说明还可补充年龄、身高、标签、数量等可选条件），拿到城市后再调用本工具；客户只给编号时可用 id 查询',
+          };
+        }
         if (!searchStarted) {
           searchStarted = true;
           try {
@@ -703,7 +818,6 @@ export async function chatWithAi(
             // 忽略过渡话术发送失败
           }
         }
-        const args = JSON.parse(rawArgs || '{}');
         debug('工具 search_albums 参数: %j', args);
         const found = await searchAlbums(args, shownSet);
         searched = true;

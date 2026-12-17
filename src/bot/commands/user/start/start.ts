@@ -3,7 +3,6 @@ import { MyContext } from '../../../types';
 import { startClientAndGetSession } from '../../../services/gramClient';
 import { isTopicSubscriptionActive } from '../../../middlewares/checkTopicSubscription';
 import { htmlToTelegramHtml } from '../../../../utils/handleHtmlToTelegramHtml';
-import { replaceVariables } from '../conversations/editMessage';
 import { getSupportUrl } from '../../../../services/supportService';
 import createDebug from 'debug';
 
@@ -94,9 +93,6 @@ startCommand.command('start', async (ctx) => {
     }
   }
 
-  // 替换消息中的变量
-  const message = replaceVariables(ctx.currentBot.message || '找老师', ctx);
-
   // 地区查询入口（普通用户）：Mini App 展示，账号登录由用户在页面内完成
   const keyboard = new InlineKeyboard();
   if (process.env.WEBHOOK_URL) {
@@ -141,7 +137,7 @@ startCommand.command('start', async (ctx) => {
   }
 
   // 发送文本消息 + 按钮
-  await ctx.reply(message, { reply_markup: keyboard });
+  await ctx.reply(ctx.currentBot.message, { reply_markup: keyboard });
 });
 
 export default startCommand;

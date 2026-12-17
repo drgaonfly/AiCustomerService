@@ -271,14 +271,43 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
 const aiReply: Middleware<MyContext> = async (ctx, next) => {
   if (!(await isAiEnabled())) return next();
   const msg = ctx.message;
-  if (!msg?.text || ctx.chat?.type !== 'private') return next();
-
-  const text = msg.text.trim();
-  if (!text || text.startsWith('/')) return next();
+  if (!msg || ctx.chat?.type !== 'private') return next();
   // 母机器人只负责克隆分发
   if (ctx.currentBot?.isCreatedByAdmin) return next();
 
   const userId = ctx.from?.id ?? ctx.chat.id;
+  if (!msg.text) {
+    const mediaKind = [
+      'photo',
+      'video',
+      'video_note',
+      'sticker',
+      'animation',
+      'document',
+      'voice',
+      'audio',
+    ].find((k) => Boolean((msg as any)[k]));
+    if (!mediaKind) return next();
+    if (!allowRate(userId)) {
+      debug('用户 %d 触发频率限制，忽略消息', userId);
+      return;
+    }
+    debug('收到非文字消息 user=%d type=%s', userId, mediaKind);
+    const kb = albumKeyboard(
+      undefined,
+      ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
+    );
+    await ctx
+      .reply(
+        '暂时不支持发送图片、视频或表情包查询哦～ 请把相册编号（例如 T12345）复制发给我，我帮你查对应的信息；也可以点击下方【地区查询】按钮按地区筛选。',
+        { ...(kb ? { reply_markup: kb } : {}) } as any,
+      )
+      .catch(() => {});
+    return;
+  }
+
+  const text = msg.text.trim();
+  if (!text || text.startsWith('/')) return next();
   if (!allowRate(userId)) {
     debug('用户 %d 触发频率限制，忽略消息', userId);
     return;

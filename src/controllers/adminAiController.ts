@@ -16,6 +16,7 @@ import { setupBot } from '../bot/botSetup';
 import { setWebhook } from './botController';
 import { clearBotCache } from './botWebhookController';
 import { getUserByUsername } from '../bot/commands/user/operator/add';
+import { createBotSession } from '../bot/services/gramClient';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -283,9 +284,20 @@ function normalizeOwnerInput(value: any): string {
     .trim();
 }
 
+async function ensureOwnerSession(
+  session: any,
+  token: string,
+): Promise<{ session: string; created: boolean }> {
+  const existing = String(session || '').trim();
+  if (existing) return { session: existing, created: false };
+  const created = await createBotSession(token);
+  if (!created) throw new Error('无法通过 Bot Token 创建 Telegram session');
+  return { session: created, created: true };
+}
+
 async function findOwnerBotUser(
   input: any,
-  preferredSession?: string,
+  session: string,
 ): Promise<any | null> {
   const raw = normalizeOwnerInput(input);
   if (!raw) return null;
@@ -296,18 +308,10 @@ async function findOwnerBotUser(
     if (!byId) throw new Error(`未找到 Telegram ID ${raw} 对应的用户`);
     return byId;
   }
-  let session = String(preferredSession || '').trim();
-  if (!session) {
-    const sessionBot: any = await Bot.findOne({
-      session: { $nin: ['', null] },
-    })
-      .sort({ updatedAt: -1 })
-      .select('session')
-      .lean();
-    session = String(sessionBot?.session || '').trim();
-  }
-  if (!session) throw new Error('没有可用的 Telegram session，无法查询用户名');
-  const user = await getUserByUsername(session, raw);
+  const sessionValue = String(session || '').trim();
+  if (!sessionValue)
+    throw new Error('没有可用的 Telegram session，无法查询用户名');
+  const user = await getUserByUsername(sessionValue, raw);
   if (!user?.id) throw new Error(`未找到 Telegram 用户 @${raw}`);
   return BotUser.findOneAndUpdate(
     { id: user.id.toString() },
@@ -432,9 +436,21 @@ export async function createAdminBot(req: Request, res: Response) {
       req.body?.ownerUserName ?? req.body?.owner,
     );
     let ownerUser: any = null;
+    let ownerSession = '';
     if (ownerInput) {
       try {
-        ownerUser = await findOwnerBotUser(ownerInput);
+        const existingSession: any = await Bot.findOne({
+          session: { $nin: ['', null] },
+        })
+          .sort({ updatedAt: -1 })
+          .select('session')
+          .lean();
+        const ensured = await ensureOwnerSession(
+          existingSession?.session,
+          token,
+        );
+        ownerSession = ensured.created ? ensured.session : '';
+        ownerUser = await findOwnerBotUser(ownerInput, ensured.session);
       } catch (err: any) {
         res.status(400).json({
           success: false,
@@ -469,6 +485,7 @@ export async function createAdminBot(req: Request, res: Response) {
       type: 'custom',
       owner: ownerUser?._id ?? null,
       botUsers: ownerUser ? [ownerUser._id] : [],
+      ...(ownerSession ? { session: ownerSession } : {}),
       groups: [],
     });
 
@@ -534,7 +551,12 @@ export async function updateAdminBot(req: Request, res: Response) {
     let ownerUser: any = null;
     if (ownerInput) {
       try {
-        ownerUser = await findOwnerBotUser(ownerInput, (bot as any).session);
+        const ensured = await ensureOwnerSession(
+          (bot as any).session,
+          bot.token,
+        );
+        if (ensured.created) bot.set('session', ensured.session);
+        ownerUser = await findOwnerBotUser(ownerInput, ensured.session);
       } catch (err: any) {
         res.status(400).json({
           success: false,

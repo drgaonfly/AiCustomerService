@@ -29,3 +29,17 @@ export async function startClientAndGetSession(token: string) {
 
   return client.session.save();
 }
+
+export async function createBotSession(token: string) {
+  const botClient = createTelegramClient('');
+  try {
+    await botClient.start({
+      botAuthToken: token,
+    });
+    const saved = botClient.session.save() as unknown as string;
+    debug(saved);
+    return String(saved ?? '');
+  } finally {
+    await botClient.disconnect().catch(() => {});
+  }
+}

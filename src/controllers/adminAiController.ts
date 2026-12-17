@@ -15,6 +15,7 @@ import { AI_PROVIDERS, normalizeProvider } from '../services/aiProviders';
 import { setupBot } from '../bot/botSetup';
 import { setWebhook } from './botController';
 import { clearBotCache } from './botWebhookController';
+import { getUserByUsername } from '../bot/commands/user/operator/add';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -275,6 +276,54 @@ function ownerView(owner: any) {
   };
 }
 
+function normalizeOwnerInput(value: any): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/^@+/, '')
+    .trim();
+}
+
+async function findOwnerBotUser(
+  input: any,
+  preferredSession?: string,
+): Promise<any | null> {
+  const raw = normalizeOwnerInput(input);
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) {
+    const byId: any = await BotUser.findOne({ id: raw })
+      .select('_id id userName firstName lastName')
+      .lean();
+    if (!byId) throw new Error(`未找到 Telegram ID ${raw} 对应的用户`);
+    return byId;
+  }
+  let session = String(preferredSession || '').trim();
+  if (!session) {
+    const sessionBot: any = await Bot.findOne({
+      session: { $nin: ['', null] },
+    })
+      .sort({ updatedAt: -1 })
+      .select('session')
+      .lean();
+    session = String(sessionBot?.session || '').trim();
+  }
+  if (!session) throw new Error('没有可用的 Telegram session，无法查询用户名');
+  const user = await getUserByUsername(session, raw);
+  if (!user?.id) throw new Error(`未找到 Telegram 用户 @${raw}`);
+  return BotUser.findOneAndUpdate(
+    { id: user.id.toString() },
+    {
+      $set: {
+        userName: user.username,
+        firstName: user.first_name,
+        lastName: user.last_name,
+      },
+    },
+    { new: true, upsert: true },
+  )
+    .select('_id id userName firstName lastName')
+    .lean();
+}
+
 function botView(b: any, owner?: any) {
   const enabled = b.isOnline !== false;
   const presence = getBotPresence(b.token || '');
@@ -355,8 +404,24 @@ export async function createAdminBot(req: Request, res: Response) {
       return;
     }
     if (!userName) {
-      res.status(400).json({ success: false, message: '请输入电报用户名' });
+      res.status(400).json({ success: false, message: '请输入机器人用户名' });
       return;
+    }
+
+    const ownerInput = normalizeOwnerInput(
+      req.body?.ownerUserName ?? req.body?.owner,
+    );
+    let ownerUser: any = null;
+    if (ownerInput) {
+      try {
+        ownerUser = await findOwnerBotUser(ownerInput);
+      } catch (err: any) {
+        res.status(400).json({
+          success: false,
+          message: `查找主人用户 ${ownerInput} 失败：${err?.message || err}`,
+        });
+        return;
+      }
     }
 
     const exists = await Bot.findOne({
@@ -396,7 +461,8 @@ export async function createAdminBot(req: Request, res: Response) {
       isOnline: true,
       isCreatedByAdmin: false,
       type: 'custom',
-      botUsers: [],
+      owner: ownerUser?._id ?? null,
+      botUsers: ownerUser ? [ownerUser._id] : [],
       groups: [],
     });
 
@@ -423,11 +489,18 @@ export async function createAdminBot(req: Request, res: Response) {
       return;
     }
 
+    if (ownerUser) {
+      await BotUser.updateOne(
+        { _id: ownerUser._id },
+        { $addToSet: { bots: bot._id } },
+      ).catch(() => {});
+    }
+
     const fresh: any = await Bot.findById(bot._id).lean();
     res.status(201).json({
       success: true,
       message: '机器人已创建并上线',
-      data: botView(fresh),
+      data: botView(fresh, ownerUser),
     });
   } catch (err: any) {
     res.status(500).json({
@@ -451,9 +524,49 @@ export async function updateAdminBot(req: Request, res: Response) {
       }
       bot.message = req.body.message;
     }
+    const ownerInput = normalizeOwnerInput(req.body?.ownerUserName);
+    let ownerUser: any = null;
+    if (ownerInput) {
+      try {
+        ownerUser = await findOwnerBotUser(ownerInput, (bot as any).session);
+      } catch (err: any) {
+        res.status(400).json({
+          success: false,
+          message: `查找主人用户 ${ownerInput} 失败：${err?.message || err}`,
+        });
+        return;
+      }
+      if (!ownerUser) {
+        res.status(400).json({
+          success: false,
+          message: `未找到主人用户 ${ownerInput}`,
+        });
+        return;
+      }
+      bot.set('owner', ownerUser._id);
+    }
     await bot.save();
+    if (ownerUser) {
+      await BotUser.updateOne(
+        { _id: ownerUser._id },
+        { $addToSet: { bots: bot._id } },
+      ).catch(() => {});
+      await Bot.updateOne(
+        { _id: bot._id },
+        { $addToSet: { botUsers: ownerUser._id } },
+      ).catch(() => {});
+    }
     const fresh: any = await Bot.findById(bot._id).lean();
-    res.json({ success: true, message: '机器人已更新', data: botView(fresh) });
+    const freshOwner: any = fresh?.owner
+      ? await BotUser.findById(fresh.owner)
+          .select('id userName firstName lastName')
+          .lean()
+      : null;
+    res.json({
+      success: true,
+      message: '机器人已更新',
+      data: botView(fresh, freshOwner),
+    });
   } catch (err: any) {
     res.status(500).json({
       success: false,

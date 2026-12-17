@@ -112,9 +112,13 @@
           </div>
         </div>
         <div class="row">
-          <label class="f" for="newBotUserName">电报用户名</label>
+          <label class="f" for="newBotUserName">机器人用户名</label>
           <input type="text" id="newBotUserName" autocomplete="off" placeholder="@your_bot" />
         </div>
+      </div>
+      <div class="row">
+        <label class="f" for="newBotOwner">主人用户名（可选）</label>
+        <input type="text" id="newBotOwner" autocomplete="off" placeholder="@owner_username（已使用过任意机器人的 Telegram 用户）" />
       </div>
       <div class="foot" style="margin-top:0">
         <button type="button" class="gold" id="addBot">新建机器人</button>
@@ -260,6 +264,11 @@
       <textarea id="botEditMessage" style="min-height:180px" placeholder="找老师"></textarea>
       <div class="hint">支持变量如 %firstname%；保存后立即生效</div>
     </div>
+    <div class="row">
+      <label class="f" for="botEditOwner">主人用户名（可选）</label>
+      <input type="text" id="botEditOwner" autocomplete="off" placeholder="@owner_username" />
+      <div class="hint">填写后绑定该 Telegram 用户；留空表示不修改主人</div>
+    </div>
     <div class="foot">
       <button type="button" class="gold" id="saveBotEdit">保存</button>
       <button type="button" data-edit-close>取消</button>
@@ -269,5 +278,5 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="/admin/admin.js?v=20261217-5"></script></body>
+<script src="/admin/admin.js?v=20261217-6"></script></body>
 </html>

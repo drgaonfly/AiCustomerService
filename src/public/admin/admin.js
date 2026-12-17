@@ -339,13 +339,14 @@ async function loadBots() {
 async function addBot() {
   const token = $("newBotToken").value.trim();
   const userName = $("newBotUserName").value.trim();
+  const ownerUserName = $("newBotOwner").value.trim();
   if (!token) {
     toast("请输入 Bot Token");
     $("newBotToken").focus();
     return;
   }
   if (!userName) {
-    toast("请输入电报用户名");
+    toast("请输入机器人用户名");
     $("newBotUserName").focus();
     return;
   }
@@ -355,12 +356,17 @@ async function addBot() {
     const res = await fetch("/api/admin/ai/bots", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, userName }),
+      body: JSON.stringify({
+        token,
+        userName,
+        ...(ownerUserName ? { ownerUserName } : {}),
+      }),
     });
     const payload = await res.json();
     if (!res.ok || !payload.success) throw new Error(payload.message || "创建失败");
     $("newBotToken").value = "";
     $("newBotUserName").value = "";
+    $("newBotOwner").value = "";
     toast(payload.message || "机器人已创建");
     await loadBots();
   } catch (err) {
@@ -380,6 +386,9 @@ function openBotEditModal(id) {
   const label = b.botName || b.userName || "未命名机器人";
   $("botEditName").textContent = label;
   $("botEditMessage").value = b.message || "";
+  const owner = b.owner || null;
+  const ownerRaw = String(owner?.userName || "").trim().replace(/^@+/, "");
+  $("botEditOwner").value = ownerRaw ? `@${ownerRaw}` : (owner?.telegramId || "");
   $("botEditModal").hidden = false;
   setTimeout(() => $("botEditMessage").focus(), 30);
 }
@@ -397,7 +406,10 @@ async function saveBotEdit() {
     const res = await fetch(`/api/admin/ai/bots/${encodeURIComponent(editingBotId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: $("botEditMessage").value }),
+      body: JSON.stringify({
+        message: $("botEditMessage").value,
+        ownerUserName: $("botEditOwner").value.trim(),
+      }),
     });
     const payload = await res.json();
     if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
@@ -783,6 +795,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("botEditModal").hidden) closeBotEditModal();
 });
 $("newBotUserName").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") addBot();
+});
+$("newBotOwner").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addBot();
 });
 $("refreshModels").addEventListener("click", fetchModels);

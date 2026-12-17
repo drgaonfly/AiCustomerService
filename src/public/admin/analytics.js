@@ -1,7 +1,10 @@
 "use strict";
 let provinceRows = [];
+let provinceRowsByTag = {};
 let cityRows = [];
 let cityExpanded = false;
+let analyticsPriceTag = "all";
+let analyticsRequestSeq = 0;
 let chinaMapPromise = null;
 let chinaMapNames = {};
 let provinceChart = null;
@@ -232,7 +235,7 @@ function ensureChinaMap() {
 
 function buildProvinceMapData() {
   const values = new Map();
-  provinceRows.forEach((p) => {
+  currentProvinceRows().forEach((p) => {
     const full = chinaMapNames[normalizeProvinceName(p.province)];
     if (!full) return;
     const cur = values.get(full) || { count: 0, ratio: 0 };
@@ -352,6 +355,7 @@ function renderAnalytics(data) {
   renderAnalyticsPriceTags(ov.priceTags || []);
   renderAnalyticsLatest(data.latestRun || null);
   provinceRows = Array.isArray(data.provinces) ? data.provinces : [];
+  provinceRowsByTag = data.provincesByTag || {};
   cityRows = (Array.isArray(data.cities) ? data.cities : []).map((c) => ({
     name: c.label || c.city,
     count: c.count,
@@ -362,18 +366,38 @@ function renderAnalytics(data) {
   renderAnalyticsRuns(data.recentRuns || []);
 }
 
+function currentProvinceRows() {
+  if (analyticsPriceTag === "all") return provinceRows;
+  const rows = provinceRowsByTag?.[analyticsPriceTag];
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function loadAnalytics() {
+  const seq = ++analyticsRequestSeq;
   try {
     const res = await fetch("/api/admin/ai/analytics");
     const payload = await res.json();
     if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    if (seq !== analyticsRequestSeq) return;
     renderAnalytics(payload.data || {});
   } catch (err) {
+    if (seq !== analyticsRequestSeq) return;
     $("analyticsSummary").innerHTML = `<div class="empty">${esc(err?.message || "加载数据分析失败")}</div>`;
   }
 }
 
 $("refreshAnalytics").addEventListener("click", loadAnalytics);
+$("analyticsPriceTagFilter").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-tag]");
+  if (!btn) return;
+  const tag = btn.dataset.tag || "all";
+  if (tag === analyticsPriceTag) return;
+  analyticsPriceTag = tag;
+  $("analyticsPriceTagFilter").querySelectorAll("button[data-tag]").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
+  renderProvinceMap();
+});
 $("toggleCities").addEventListener("click", () => {
   cityExpanded = !cityExpanded;
   renderCityRank();

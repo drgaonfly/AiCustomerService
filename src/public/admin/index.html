@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261217-14" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261217-16" />
 </head>
 <body>
 <div class="wrap">
@@ -223,7 +223,13 @@
     </section>
 
     <section class="card">
-      <h2>省份分布</h2>
+      <h2>省份分布
+        <span class="analytics-filter" id="analyticsPriceTagFilter" role="tablist" aria-label="分类">
+          <button type="button" class="active" data-tag="all">全部</button>
+          <button type="button" data-tag="2">大圈</button>
+          <button type="button" data-tag="1">中圈</button>
+        </span>
+      </h2>
       <div id="analyticsProvinceMap" class="province-map"></div>
     </section>
 
@@ -322,6 +328,6 @@ function fmtTime(iso) {
 <script src="/admin/sync.js?v=20261217-11"></script>
 <script src="/admin/messages.js?v=20261217-11"></script>
 <script src="/admin/vendor/echarts.min.js?v=20261217-12"></script>
-<script src="/admin/analytics.js?v=20261217-19"></script>
+<script src="/admin/analytics.js?v=20261217-21"></script>
 <script src="/admin/admin.js?v=20261217-11"></script></body>
 </html>

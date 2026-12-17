@@ -338,16 +338,10 @@ async function loadBots() {
 
 async function addBot() {
   const token = $("newBotToken").value.trim();
-  const userName = $("newBotUserName").value.trim();
   const ownerUserName = $("newBotOwner").value.trim();
   if (!token) {
     toast("请输入 Bot Token");
     $("newBotToken").focus();
-    return;
-  }
-  if (!userName) {
-    toast("请输入机器人用户名");
-    $("newBotUserName").focus();
     return;
   }
   const btn = $("addBot");
@@ -358,14 +352,12 @@ async function addBot() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token,
-        userName,
         ...(ownerUserName ? { ownerUserName } : {}),
       }),
     });
     const payload = await res.json();
     if (!res.ok || !payload.success) throw new Error(payload.message || "创建失败");
     $("newBotToken").value = "";
-    $("newBotUserName").value = "";
     $("newBotOwner").value = "";
     toast(payload.message || "机器人已创建");
     await loadBots();
@@ -793,9 +785,6 @@ $("botEditModal").addEventListener("click", (e) => {
 $("saveBotEdit").addEventListener("click", saveBotEdit);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("botEditModal").hidden) closeBotEditModal();
-});
-$("newBotUserName").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") addBot();
 });
 $("newBotOwner").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addBot();

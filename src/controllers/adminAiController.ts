@@ -398,13 +398,33 @@ export async function listOnlineBots(_req: Request, res: Response) {
 export async function createAdminBot(req: Request, res: Response) {
   try {
     const token = String(req.body?.token ?? '').trim();
-    const userName = String(req.body?.userName ?? '').trim();
     if (!token) {
       res.status(400).json({ success: false, message: '请输入 Bot Token' });
       return;
     }
+
+    let me: any = null;
+    try {
+      const probe = new GrammyBot(token, {
+        client: { timeoutSeconds: 15 },
+      });
+      me = await probe.api.getMe();
+    } catch (err: any) {
+      res.status(400).json({
+        success: false,
+        message: `Token 无效或无法连接 Telegram：${err?.message || err}`,
+      });
+      return;
+    }
+
+    const userName = String(me?.username || '')
+      .trim()
+      .replace(/^@+/, '');
     if (!userName) {
-      res.status(400).json({ success: false, message: '请输入机器人用户名' });
+      res.status(400).json({
+        success: false,
+        message: '无法从 Token 获取机器人用户名',
+      });
       return;
     }
 
@@ -434,20 +454,6 @@ export async function createAdminBot(req: Request, res: Response) {
           String((exists as any).token) === token
             ? '该 Bot Token 已存在'
             : '该电报用户名已被其他机器人使用',
-      });
-      return;
-    }
-
-    let me: any = null;
-    try {
-      const probe = new GrammyBot(token, {
-        client: { timeoutSeconds: 15 },
-      });
-      me = await probe.api.getMe();
-    } catch (err: any) {
-      res.status(400).json({
-        success: false,
-        message: `Token 无效或无法连接 Telegram：${err?.message || err}`,
       });
       return;
     }

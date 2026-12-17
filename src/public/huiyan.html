@@ -547,11 +547,6 @@ function contactsHtml(it) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return `<div class="muted">暂未提供联系方式</div>`;
   const rows = [];
   const push = (label, value) => {
-    if (isOwner) {
-      const text = String(value).trim();
-      rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">${esc(text)}</span><button type="button" class="copy" data-copy="${esc(text)}">复制</button></div>`);
-      return;
-    }
     rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">****</span></div>`);
   };
   Object.entries(CONTACT_LABELS).forEach(([k, label]) => {

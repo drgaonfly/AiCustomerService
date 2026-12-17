@@ -10,11 +10,9 @@ const PRIVATE_PRICE_FIELDS = [
   'pricePPDuration',
 ];
 
-function sanitizeForConsumer(item: any): any {
+function maskContactFields(item: any): any {
   if (!item || typeof item !== 'object') return item;
   const out: any = { ...item };
-  delete out.accountId;
-  for (const field of PRIVATE_PRICE_FIELDS) delete out[field];
   if (
     out.contact &&
     typeof out.contact === 'object' &&
@@ -31,6 +29,14 @@ function sanitizeForConsumer(item: any): any {
   return out;
 }
 
+function sanitizeForConsumer(item: any): any {
+  if (!item || typeof item !== 'object') return item;
+  const out: any = { ...item };
+  delete out.accountId;
+  for (const field of PRIVATE_PRICE_FIELDS) delete out[field];
+  return maskContactFields(out);
+}
+
 /** 查询本地已同步的大圈数据；Mini App 不再实时访问汇言接口 */
 export async function albums(req: Request, res: Response) {
   const isOwner = await verifyBotOwner(
@@ -38,8 +44,8 @@ export async function albums(req: Request, res: Response) {
     req.headers['x-bot-id'],
   );
   const result = await queryMiniAppAlbums(req.body?.query);
-  if (!isOwner) {
-    result.items = result.items.map(sanitizeForConsumer);
-  }
+  result.items = result.items.map((item) =>
+    isOwner ? maskContactFields(item) : sanitizeForConsumer(item),
+  );
   res.json({ success: true, data: { code: 200, result } });
 }

@@ -170,7 +170,7 @@ function renderLookupResult(data) {
     <div class="lk-sec-title">联系方式</div>
     ${lkContactsHtml(album)}
     ${lkMediaHtml(album)}
-    <details class="lk-raw"><summary>原始数据 JSON</summary><pre>${esc(JSON.stringify(album, null, 2))}</pre></details>
+    <!-- <details class="lk-raw"><summary>原始数据 JSON</summary><pre>${esc(JSON.stringify(album, null, 2))}</pre></details> -->
   </div>`;
 }
 

@@ -354,6 +354,7 @@ const PAGE_SIZE = 12;
 const MINI_BOT_ID = (new URLSearchParams(location.search).get("botId") || "").trim();
 
 let isOwner = false;
+let supportUrl = "";
 let items = [];
 let total = 0;
 let pages = 1;
@@ -524,8 +525,8 @@ function cardHtml(it, i) {
       ${metaLine(it) ? `<div class="ids">${metaLine(it)}</div>` : ""}
     </div>
     <div class="card-foot">
-      <button type="button" class="btn" data-open="${i}">照片详情</button>
-      <button type="button" class="btn gold" data-contact="${i}">联系方式</button>
+      <button type="button" class="btn" data-open="${i}">详情</button>
+      <button type="button" class="btn gold" data-contact>联系客服</button>
     </div>
   </article>`;
 }
@@ -720,6 +721,31 @@ function openOwnerKnowledge() {
   location.href = `/mini-app/bot-knowledge.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
 }
 
+async function loadPublicConfig() {
+  try {
+    const headers = {};
+    if (MINI_BOT_ID) headers["x-bot-id"] = MINI_BOT_ID;
+    const res = await fetch("/api/mini-app/public-config", { headers });
+    if (!res.ok) return;
+    const payload = await res.json();
+    supportUrl = String(payload?.data?.supportUrl || "");
+  } catch {}
+}
+
+function openSupportContact() {
+  if (!supportUrl) {
+    toast("暂未配置客服");
+    return;
+  }
+  try {
+    if (tg?.openTelegramLink) {
+      tg.openTelegramLink(supportUrl);
+      return;
+    }
+  } catch {}
+  window.open(supportUrl, "_blank");
+}
+
 function skeleton() {
   $("pager").innerHTML = "";
   $("list").innerHTML = Array.from({ length: 6 }, () => `
@@ -887,12 +913,12 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   $("list").addEventListener("click", (e) => {
     const cp = e.target.closest("[data-copy]");
     if (cp) { copyText(cp.dataset.copy || ""); return; }
-    const t = e.target.closest("[data-open], [data-contact]");
+    if (e.target.closest("[data-contact]")) { openSupportContact(); return; }
+    const t = e.target.closest("[data-open]");
     if (!t) return;
-    const isContact = t.hasAttribute("data-contact");
-    const i = Number(t.dataset.open ?? t.dataset.contact);
+    const i = Number(t.dataset.open);
     const slide = Number(t.dataset.slide) || 0;
-    if (Number.isFinite(i)) openSheet(i, isContact, slide);
+    if (Number.isFinite(i)) openSheet(i, false, slide);
   });
 
   $("pager").addEventListener("click", (e) => {
@@ -950,7 +976,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   } catch {}
 
   // 先验证是否为机器人 owner（owner 可编辑启动信息并查看价格/联系方式）
-  await detectOwner();
+  await Promise.all([loadPublicConfig(), detectOwner()]);
 
   // 打开页面即按「全国」加载首屏
   load(1);

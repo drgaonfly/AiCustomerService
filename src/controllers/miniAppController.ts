@@ -340,14 +340,24 @@ export const saveAutoReplies = async (req: Request, res: Response) => {
   return res.json({ success: true });
 };
 
-export const getPublicConfig = async (_req: Request, res: Response) => {
+export const getPublicConfig = async (req: Request, res: Response) => {
   try {
     const db: any = await AiConfig.findOne({ key: 'default' }).lean();
+    const rawBotId = req.headers['x-bot-id'] || req.query.botId;
+    const botId = typeof rawBotId === 'string' ? rawBotId.trim() : '';
+    let supportUsername = db?.supportUsername;
+    if (botId && /^[a-f0-9]{24}$/i.test(botId)) {
+      const bot: any = await Bot.findById(botId)
+        .select('supportUsername')
+        .lean();
+      const botSupport = String(bot?.supportUsername || '').trim();
+      if (botSupport) supportUsername = botSupport;
+    }
     return res.json({
       success: true,
       data: {
         basePriceText: formatBasePrice(db?.basePrice),
-        supportUrl: toSupportUrl(db?.supportUsername),
+        supportUrl: toSupportUrl(supportUsername),
       },
     });
   } catch {

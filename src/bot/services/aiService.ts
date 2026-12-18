@@ -5,7 +5,6 @@ import path from 'path';
 import { findDaQuanAlbumsForAi } from '../../services/huiyanAlbumService';
 import AiConfig from '../../models/aiConfig';
 import { AI_PROVIDERS, normalizeProvider } from '../../services/aiProviders';
-import { formatBasePrice } from '../../services/supportService';
 
 const debug = createDebug('bot:ai');
 
@@ -41,7 +40,6 @@ interface OpenAiConfig {
   baseUrl: string;
   model: string;
   knowledge: string;
-  basePriceText?: string;
   supportContactText?: string;
   /** 该模型在 chat/completions 下需要 reasoning_effort: 'none' 才允许工具调用 */
   reasoningNone?: boolean;
@@ -94,7 +92,6 @@ async function getConfig(): Promise<OpenAiConfig | null> {
     db && typeof db.knowledge === 'string' && db.knowledge.trim() !== ''
       ? db.knowledge.trim()
       : loadKnowledgeFile();
-  const basePriceText = formatBasePrice(db?.basePrice);
   const supportRaw = String(db?.supportUsername || '').trim();
   let supportContactText = '';
   if (supportRaw) {
@@ -112,7 +109,6 @@ async function getConfig(): Promise<OpenAiConfig | null> {
     baseUrl,
     model,
     knowledge,
-    ...(basePriceText ? { basePriceText } : {}),
     ...(supportContactText ? { supportContactText } : {}),
   };
 }
@@ -144,12 +140,10 @@ const DEFAULT_SYSTEM_RULES = [
 
 function buildSystemPrompt(
   knowledge: string,
-  basePriceText?: string,
   supportContactText?: string,
 ): string {
-  const priceRule = basePriceText
-    ? `不要主动讨论价格，也绝对不要提及或编造具体服务人员的原始价格字段；客户问到价格时，回复「价格一般 ${basePriceText} 左右，最终价格可凭编号咨询客服」。`
-    : '不要主动讨论价格，也绝对不要提及或编造具体服务人员的原始价格字段；客户问到价格时，回复「最终价格可凭编号咨询客服」。';
+  const priceRule =
+    '价格问题以【业务资料】为准：业务资料里写明了价格、套餐或收费标准时，按资料内容自然回答，不要编造资料里没有的数字；业务资料里没有具体价格时，再回复「最终价格可凭编号咨询客服」。不要主动讨论价格，也绝对不要提及或编造具体服务人员的原始价格字段。';
   const supportRule = supportContactText
     ? `客户要求人工客服、联系客服或询问客服联系方式时，直接回复人工客服联系方式：${supportContactText}；不要编造其他联系方式，也不要只泛泛地说「请联系客服」。`
     : '未配置人工客服联系方式；客户要求人工客服或联系方式时，如实说明暂未提供人工客服联系方式，不要编造联系方式。';
@@ -941,11 +935,7 @@ export async function chatWithAi(
     };
   };
 
-  const systemPrompt = buildSystemPrompt(
-    cfg.knowledge,
-    cfg.basePriceText,
-    cfg.supportContactText,
-  );
+  const systemPrompt = buildSystemPrompt(cfg.knowledge, cfg.supportContactText);
 
   const chatBranch = async (): Promise<string | null | undefined> => {
     const messages: ChatMessage[] = [

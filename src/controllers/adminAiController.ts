@@ -81,7 +81,6 @@ function buildConfigView(db: any) {
     knowledge,
     knowledgeFromDb: Boolean(dbKnowledge),
     supportUsername: String(db?.supportUsername || '').trim(),
-    basePrice: String(db?.basePrice || '').trim(),
     updatedAt: db?.updatedAt || null,
   };
 }
@@ -112,9 +111,6 @@ export async function saveAiConfig(req: Request, res: Response) {
   }
   if (typeof body.supportUsername === 'string') {
     doc.supportUsername = body.supportUsername.trim();
-  }
-  if (typeof body.basePrice === 'string') {
-    doc.basePrice = body.basePrice.trim();
   }
 
   await doc.save();

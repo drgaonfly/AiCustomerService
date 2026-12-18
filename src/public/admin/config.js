@@ -127,7 +127,6 @@ function renderConfig(data) {
   $("baseUrl").value = data.baseUrl || "";
   $("model").value = data.model || "";
   $("knowledge").value = data.knowledge || "";
-  $("basePrice").value = data.basePrice || "";
   renderModelControl();
   updateNow();
   $("kbHint").textContent = data.knowledgeFromDb
@@ -177,7 +176,6 @@ async function saveConfig() {
       baseUrl: baseVal,
       model: $("model").value.trim(),
       knowledge: $("knowledge").value,
-      basePrice: $("basePrice").value.trim(),
     };
     const key = $("apiKey").value.trim();
     if (key) body.apiKey = key;
@@ -246,7 +244,7 @@ $("providerNow").addEventListener("click", (e) => {
     selectProvider(btn.dataset.provider);
   }
 });
-["baseUrl", "knowledge", "model", "basePrice"].forEach((id) => {
+["baseUrl", "knowledge", "model"].forEach((id) => {
   $(id).addEventListener("input", markDirty);
 });
 $("modelSelect").addEventListener("change", () => {

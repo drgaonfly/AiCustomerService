@@ -23,13 +23,29 @@ function fmtChatTime(iso) {
   return `${d.getMonth() + 1}-${pad(d.getDate())} ${hm}`;
 }
 
+function msgUserMatches(u, query) {
+  const q = String(query || "").trim().toLowerCase().replace(/^@+/, "");
+  if (!q) return true;
+  const fields = [u.displayName, u.userName, u.firstName, u.lastName, u.telegramUserId].map((v) =>
+    String(v || "").trim().toLowerCase().replace(/^@+/, ""),
+  );
+  const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ").trim().toLowerCase();
+  return fields.some((f) => f && f.includes(q)) || (fullName && fullName.includes(q));
+}
+
 function renderMessageUsers() {
   const list = $("userList");
   if (!msgUsers.length) {
     list.innerHTML = `<div class="empty">暂无消息</div>`;
     return;
   }
-  list.innerHTML = msgUsers
+  const query = $("msgSearch") ? $("msgSearch").value : "";
+  const filtered = msgUsers.filter((u) => msgUserMatches(u, query));
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty">未找到匹配「${esc(String(query).trim())}」的用户</div>`;
+    return;
+  }
+  list.innerHTML = filtered
     .map((u) => {
       const active = u.telegramUserId === selectedUserId ? " active" : "";
       const sub = u.userName ? `ID ${esc(u.telegramUserId)}` : "";
@@ -102,3 +118,6 @@ $("userList").addEventListener("click", (e) => {
   renderChatView();
 });
 $("refreshMessages").addEventListener("click", loadMessages);
+if ($("msgSearch")) {
+  $("msgSearch").addEventListener("input", renderMessageUsers);
+}

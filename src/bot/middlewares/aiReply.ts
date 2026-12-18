@@ -97,7 +97,7 @@ function albumCaption(it: any): string {
   if (tags.length) lines.push(`🏷 ${tags.map((t: any) => esc(t)).join(' / ')}`);
   if (filled(it.id)) {
     const id = String(it.id);
-    lines.push(`编号 ${esc(/^T/i.test(id) ? id : `T${id}`)}`);
+    lines.push(`编号 <code>${esc(/^T/i.test(id) ? id : `T${id}`)}</code>`);
   }
   if (it.createTime) {
     lines.push(`上传 ${esc(String(it.createTime).slice(0, 10))}`);

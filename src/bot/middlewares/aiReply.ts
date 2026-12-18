@@ -214,6 +214,9 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
 
   // Telegram 相册单组最多 10 个媒体，推荐卡片只取前 10 个，避免发送多组散图
   const MAX_MEDIA = 10;
+  // Telegram 单次上传请求体上限约 50MB，预留 multipart 开销
+  const MAX_GROUP_BYTES = 48 * 1024 * 1024;
+  const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
   const selectedMedia = allMedia.slice(0, MAX_MEDIA);
   let captionSent = false;
 
@@ -260,8 +263,28 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
   }));
 
   const good: any[] = [];
+  let totalBytes = 0;
   for (const r of downloaded) {
-    if (r.src) good.push({ type: r.m.type, media: r.src });
+    if (!r.src) continue;
+    const { file, size } = r.src;
+    if (r.m.type === 'photo' && size > MAX_PHOTO_BYTES) {
+      debug(
+        '跳过超出图片大小上限的媒体: %s (%d bytes)',
+        String(r.m.url).slice(0, 100),
+        size,
+      );
+      continue;
+    }
+    if (totalBytes + size > MAX_GROUP_BYTES) {
+      debug(
+        '跳过超出媒体组大小上限的媒体: %s (%d bytes)',
+        String(r.m.url).slice(0, 100),
+        size,
+      );
+      continue;
+    }
+    totalBytes += size;
+    good.push({ type: r.m.type, media: file });
   }
 
   if (good.length) {

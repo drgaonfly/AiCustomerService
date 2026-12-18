@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261217-16" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261218-3" />
 </head>
 <body>
 <div class="wrap">
@@ -19,6 +19,7 @@
     <button type="button" class="tab" data-tab="bots">Bot 管理</button>
     <button type="button" class="tab" data-tab="sync">爬取任务</button>
     <button type="button" class="tab" data-tab="analytics">数据分析</button>
+    <button type="button" class="tab" data-tab="lookup">编号查询</button>
     <button type="button" class="tab" data-tab="messages">聊天消息</button>
   </nav>
 
@@ -205,6 +206,17 @@
       <div class="run-list" id="syncRuns"><div class="empty">加载中…</div></div>
     </section>
   </div>
+  <div id="tab-lookup" class="tab-panel">
+    <section class="card">
+      <h2>编号查询</h2>
+      <div class="lookup-row">
+        <input type="text" id="lookupId" placeholder="输入编号，例如 T11942 或 11942" autocomplete="off" />
+        <button type="button" class="gold" id="lookupBtn">查询</button>
+      </div>
+      <div class="hint">输入卡片上的编号，查看该条 goods 的完整信息、联系方式与全部媒体</div>
+      <div id="lookupResult"></div>
+    </section>
+  </div>
   <div id="tab-analytics" class="tab-panel">
     <section class="card">
       <h2>数据概览
@@ -274,6 +286,17 @@
   </div>
 </div>
 
+<div id="mediaViewer" class="viewer" hidden>
+  <div class="viewer-backdrop" data-viewer-close></div>
+  <div class="viewer-panel" role="dialog" aria-modal="true">
+    <button type="button" class="viewer-close" data-viewer-close aria-label="关闭">✕</button>
+    <button type="button" class="viewer-nav prev" id="viewerPrev" aria-label="上一张">‹</button>
+    <button type="button" class="viewer-nav next" id="viewerNext" aria-label="下一张">›</button>
+    <div class="viewer-stage" id="viewerStage"></div>
+    <div class="viewer-count" id="viewerCount"></div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script>
@@ -329,5 +352,6 @@ function fmtTime(iso) {
 <script src="/admin/messages.js?v=20261217-11"></script>
 <script src="/admin/vendor/echarts.min.js?v=20261217-12"></script>
 <script src="/admin/analytics.js?v=20261217-21"></script>
+<script src="/admin/lookup.js?v=20261218-1"></script>
 <script src="/admin/admin.js?v=20261217-11"></script></body>
 </html>

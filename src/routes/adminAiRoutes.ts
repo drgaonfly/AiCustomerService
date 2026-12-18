@@ -10,6 +10,7 @@ import {
   deleteAdminBot,
   listModels,
   listChatMessages,
+  lookupHuiyanAlbum,
 } from '../controllers/adminAiController';
 import {
   getSyncState,
@@ -36,5 +37,6 @@ router.put('/sync/config', updateSyncConfig);
 router.post('/sync/stop', stopSync);
 router.delete('/sync/runs/:id', deleteSyncRun);
 router.get('/analytics', getAnalytics);
+router.get('/albums/lookup', lookupHuiyanAlbum);
 
 export default router;

@@ -17,6 +17,8 @@ import { setWebhook } from './botController';
 import { clearBotCache } from './botWebhookController';
 import { getUserByUsername } from '../bot/commands/user/operator/add';
 import { createBotSession } from '../bot/services/gramClient';
+import HuiyanAlbum from '../models/huiyanAlbum';
+import { withHuiyanLocalMedia } from '../services/huiyanMediaService';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -687,6 +689,41 @@ export async function deleteAdminBot(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `删除失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function lookupHuiyanAlbum(req: Request, res: Response) {
+  try {
+    const raw = String(req.query.id ?? '').trim();
+    const albumId = raw.replace(/^[Tt]\s*/, '').trim();
+    if (!albumId) {
+      res.status(400).json({ success: false, message: '请输入编号' });
+      return;
+    }
+    const doc: any = await HuiyanAlbum.findOne({ albumId }).lean();
+    if (!doc) {
+      res
+        .status(404)
+        .json({ success: false, message: `未找到编号 T${albumId}` });
+      return;
+    }
+    const album = withHuiyanLocalMedia(doc.raw, doc.localMedia);
+    res.json({
+      success: true,
+      data: {
+        album,
+        priceTag: doc.priceTag,
+        syncedAt: doc.syncedAt,
+        firstSeenAt: doc.firstSeenAt,
+        lastSeenAt: doc.lastSeenAt,
+        localMedia: doc.localMedia || { images: [], videos: [] },
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `查询失败：${err?.message || err}`,
     });
   }
 }

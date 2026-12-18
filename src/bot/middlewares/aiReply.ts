@@ -212,9 +212,9 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
     return;
   }
 
-  // Telegram 相册单组最多 10 个媒体，超过则分组发送
-  const CHUNK_SIZE = 10;
-  let captionUsed = false;
+  // Telegram 相册单组最多 10 个媒体，推荐卡片只取前 10 个，避免发送多组散图
+  const MAX_MEDIA = 10;
+  const selectedMedia = allMedia.slice(0, MAX_MEDIA);
   let captionSent = false;
 
   const sendSingle = async (m: any) => {
@@ -228,10 +228,10 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
   };
 
   const attachCaption = (m: any) => {
-    if (captionUsed) return m;
-    captionUsed = true;
-    m.caption = caption;
-    m.parse_mode = 'HTML';
+    if (!captionSent && !m.caption) {
+      m.caption = caption;
+      m.parse_mode = 'HTML';
+    }
     return m;
   };
 
@@ -254,22 +254,19 @@ async function sendAlbumCard(ctx: MyContext, it: any): Promise<void> {
     }
   };
 
-  for (let start = 0; start < allMedia.length; start += CHUNK_SIZE) {
-    const chunk = allMedia.slice(start, start + CHUNK_SIZE);
-    const downloaded = await mapLimit(chunk, 1, async (m) => ({
-      m,
-      src: await mediaSource(m.url),
-    }));
+  const downloaded = await mapLimit(selectedMedia, 1, async (m) => ({
+    m,
+    src: await mediaSource(m.url),
+  }));
 
-    const good: any[] = [];
-    for (const r of downloaded) {
-      if (r.src) good.push({ type: r.m.type, media: r.src });
-    }
+  const good: any[] = [];
+  for (const r of downloaded) {
+    if (r.src) good.push({ type: r.m.type, media: r.src });
+  }
 
-    if (good.length) {
-      attachCaption(good[0]);
-      await sendMediaList(good);
-    }
+  if (good.length) {
+    attachCaption(good[0]);
+    await sendMediaList(good);
   }
 
   if (!captionSent) {

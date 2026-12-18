@@ -32,8 +32,9 @@
   .bar-inner { max-width: 1180px; margin: 0 auto; padding: 12px 14px 12px; }
   .brand { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 800; letter-spacing: .5px; margin-bottom: 11px; }
   .brand::before { content: ""; width: 7px; height: 19px; border-radius: 4px; background: linear-gradient(180deg, #f2d49b, #c99547); }
+  .owner-btns { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .owner-edit-btn {
-    margin-left: auto; border: 1px solid rgba(233,184,114,.45); background: var(--gold-soft);
+    border: 1px solid rgba(233,184,114,.45); background: var(--gold-soft);
     color: var(--gold); border-radius: 9px; padding: 5px 10px; font: inherit;
     font-size: 12px; font-weight: 600; letter-spacing: 0; cursor: pointer;
   }
@@ -280,7 +281,10 @@
 <header class="bar">
   <div class="bar-inner">
     <div class="brand">地区查询
-      <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>⚙ 配置</button>
+      <span class="owner-btns">
+        <button type="button" id="ownerChatBtn" class="owner-edit-btn" hidden>💬 聊天</button>
+        <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>⚙ 配置</button>
+      </span>
     </div>
     <div class="seg" id="priceTag" role="tablist" aria-label="分类">
       <button type="button" class="seg-btn active" data-tag="2">大圈</button>
@@ -695,12 +699,18 @@ async function detectOwner() {
     if (!res.ok) return;
     isOwner = true;
     $("ownerEditBtn").hidden = false;
+    $("ownerChatBtn").hidden = false;
   } catch {}
 }
 
 function openOwnerConfig() {
   if (!isOwner) return;
   location.href = `/mini-app/bot-config.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
+}
+
+function openOwnerChats() {
+  if (!isOwner) return;
+  location.href = `/mini-app/bot-chats.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
 }
 
 function skeleton() {
@@ -891,6 +901,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   });
 
   $("ownerEditBtn").addEventListener("click", openOwnerConfig);
+  $("ownerChatBtn").addEventListener("click", openOwnerChats);
 
   $("sheetGallery").addEventListener("scroll", updateGalleryNav);
   $("galPrev").addEventListener("click", () => goSlide(-1));

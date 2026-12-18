@@ -103,8 +103,10 @@ function renderChatView() {
 
 function renderMessages(data) {
   msgUsers = Array.isArray(data.users) ? data.users : [];
-  if (!msgUsers.some((u) => u.conversationId === selectedUserId)) {
-    selectedUserId = msgUsers.length ? msgUsers[0].conversationId : "";
+  const query = $("msgSearch") ? $("msgSearch").value : "";
+  const matches = msgUsers.filter((u) => msgUserMatches(u, query));
+  if (!matches.some((u) => u.conversationId === selectedUserId)) {
+    selectedUserId = matches.length ? matches[0].conversationId : "";
   }
   $("msgStats").innerHTML =
     `<span class="stat">用户<b>${data.totalUsers ?? 0}</b></span>` +
@@ -134,5 +136,13 @@ $("userList").addEventListener("click", (e) => {
 });
 $("refreshMessages").addEventListener("click", loadMessages);
 if ($("msgSearch")) {
-  $("msgSearch").addEventListener("input", renderMessageUsers);
+  $("msgSearch").addEventListener("input", () => {
+    const query = $("msgSearch").value;
+    const matches = msgUsers.filter((u) => msgUserMatches(u, query));
+    if (!matches.some((u) => u.conversationId === selectedUserId)) {
+      selectedUserId = matches.length ? matches[0].conversationId : "";
+    }
+    renderMessageUsers();
+    renderChatView();
+  });
 }

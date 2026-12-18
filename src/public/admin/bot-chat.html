@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>机器人聊天记录</title>
+<link rel="stylesheet" href="/admin/admin.css?v=20261218-5" />
+<style>
+  .chat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chat-top .search { flex: 1; min-width: 180px; max-width: 320px; }
+  .chat-top .search input { height: 38px; }
+  .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); text-decoration: none; font-size: 13px; padding: 8px 12px; border: 1px solid rgba(233,184,114,.35); border-radius: 10px; background: var(--gold-soft); }
+  .back-link:hover { border-color: var(--gold); }
+  .user-item .u-preview { font-size: 11.5px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-hint { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="chatTitle">聊天记录</h1>
+    <div style="display:flex;align-items:center;gap:8px">
+      <a class="back-link" href="/admin">返回后台</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="chat-top">
+      <input type="text" class="search" id="chatUserSearch" placeholder="搜索用户 @username / 姓名 / ID" autocomplete="off" />
+      <button type="button" id="refreshChat">刷新</button>
+    </div>
+    <div class="stats" id="chatStats"></div>
+    <div class="chat-layout">
+      <div class="user-list" id="chatUserList"></div>
+      <div class="chat-view" id="chatView"></div>
+    </div>
+  </section>
+</div>
+<script src="/admin/bot-chat.js?v=20261218-1"></script>
+</body>
+</html>

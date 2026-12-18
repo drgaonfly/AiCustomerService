@@ -72,6 +72,7 @@ function renderBots(data) {
           <div>${modeText} · ${seen}</div>
           <div class="bot-actions">
             <button type="button" data-action="edit" data-id="${esc(b.id)}">编辑</button>
+            <button type="button" data-action="chat" data-id="${esc(b.id)}">聊天记录</button>
             <button type="button" data-action="restart" data-id="${esc(b.id)}">${restartLabel}</button>
             ${enabled ? `<button type="button" class="danger" data-action="stop" data-id="${esc(b.id)}">停用</button>` : ""}
             <button type="button" class="danger" data-action="delete" data-id="${esc(b.id)}">删除</button>
@@ -219,6 +220,13 @@ $("botList").addEventListener("click", (e) => {
   const id = btn.dataset.id || "";
   if (action === "edit") {
     openBotEditModal(id);
+    return;
+  }
+  if (action === "chat") {
+    window.open(
+      `/admin/bot-chat.html?botId=${encodeURIComponent(id)}`,
+      "_blank",
+    );
     return;
   }
   runBotAction(id, action);

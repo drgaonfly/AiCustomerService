@@ -6,6 +6,7 @@ import fetch from 'node-fetch';
 import Bot from '../models/bot';
 import BotUser from '../models/botUser';
 import AiConfig from '../models/aiConfig';
+import BotChatMessage from '../models/botChatMessage';
 import { formatBasePrice, toSupportUrl } from '../services/supportService';
 import createDebug from 'debug';
 
@@ -334,6 +335,136 @@ export const getPublicConfig = async (_req: Request, res: Response) => {
     return res.json({
       success: true,
       data: { basePriceText: '', supportUrl: '' },
+    });
+  }
+};
+
+async function authenticateOwnerBot(req: Request): Promise<{
+  ok: boolean;
+  bot?: any;
+  status?: number;
+  message?: string;
+}> {
+  const initData = req.headers['x-init-data'] as string;
+  const botId = req.headers['x-bot-id'] as string;
+  if (!initData || !botId) {
+    return { ok: false, status: 400, message: '缺少必要参数' };
+  }
+  const bot = await Bot.findById(botId)
+    .select('token owner userName botName')
+    .lean();
+  if (!bot) return { ok: false, status: 404, message: '机器人不存在' };
+  const data = verifyInitData(initData, bot.token);
+  if (!data) return { ok: false, status: 401, message: 'initData 验证失败' };
+  const telegramUserId = JSON.parse(data.user || '{}').id;
+  const ownerBotUser = await BotUser.findById(bot.owner).lean();
+  if (!ownerBotUser || String(ownerBotUser.id) !== String(telegramUserId)) {
+    return { ok: false, status: 403, message: '无权限' };
+  }
+  return { ok: true, bot };
+}
+
+function ownerBotChatFilter(bot: any): any {
+  const or: any[] = [{ bot: bot._id }];
+  const uname = String(bot.userName || '').trim();
+  const bname = String(bot.botName || '').trim();
+  if (uname) or.push({ botUserName: uname });
+  else if (bname) or.push({ botName: bname });
+  return { $or: or };
+}
+
+export const getOwnerChatUsers = async (req: Request, res: Response) => {
+  try {
+    const auth = await authenticateOwnerBot(req);
+    if (!auth.ok) {
+      return res
+        .status(auth.status || 401)
+        .json({ message: auth.message || '无权限' });
+    }
+    const docs = await BotChatMessage.find(ownerBotChatFilter(auth.bot))
+      .sort({ createdAt: -1 })
+      .limit(3000)
+      .lean();
+    const map = new Map<string, any>();
+    for (const d of docs as any[]) {
+      const uid = String(d.telegramUserId || '').trim();
+      if (!uid) continue;
+      let u = map.get(uid);
+      if (!u) {
+        u = {
+          telegramUserId: uid,
+          userName: '',
+          firstName: '',
+          lastName: '',
+          displayName: '',
+          total: 0,
+          lastAt: d.createdAt,
+          lastContent: '',
+        };
+        map.set(uid, u);
+      }
+      if (!u.userName && d.userName) u.userName = String(d.userName);
+      if (!u.firstName && d.firstName) u.firstName = String(d.firstName);
+      if (!u.lastName && d.lastName) u.lastName = String(d.lastName);
+      if (!u.lastContent) u.lastContent = String(d.content || '').slice(0, 80);
+      u.total += 1;
+    }
+    const users = Array.from(map.values())
+      .map((u) => {
+        const fullName = [u.firstName, u.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        u.displayName = u.userName
+          ? `@${u.userName}`
+          : fullName || `用户 ${u.telegramUserId}`;
+        return u;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.lastAt || 0).getTime() - new Date(a.lastAt || 0).getTime(),
+      );
+    return res.json({
+      success: true,
+      data: { totalUsers: users.length, users },
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      message: `加载聊天记录失败：${err?.message || err}`,
+    });
+  }
+};
+
+export const getOwnerChatMessages = async (req: Request, res: Response) => {
+  try {
+    const auth = await authenticateOwnerBot(req);
+    if (!auth.ok) {
+      return res
+        .status(auth.status || 401)
+        .json({ message: auth.message || '无权限' });
+    }
+    const userId = String(req.query.userId || '').trim();
+    if (!userId) {
+      return res.status(400).json({ message: '缺少用户 ID' });
+    }
+    const docs = await BotChatMessage.find({
+      ...ownerBotChatFilter(auth.bot),
+      telegramUserId: userId,
+    })
+      .sort({ createdAt: 1 })
+      .limit(1000)
+      .lean();
+    const messages = docs.map((d: any) => ({
+      id: String(d._id),
+      direction: d.direction,
+      kind: d.kind || 'text',
+      content: d.content,
+      createdAt: d.createdAt,
+    }));
+    return res.json({ success: true, data: { messages } });
+  } catch (err: any) {
+    return res.status(500).json({
+      message: `加载聊天记录失败：${err?.message || err}`,
     });
   }
 };

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { isValidObjectId } from 'mongoose';
 import { Bot as GrammyBot } from 'grammy';
 import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
@@ -266,6 +267,137 @@ export async function listChatMessages(req: Request, res: Response) {
       users,
     },
   });
+}
+
+function adminBotChatFilter(bot: any): any {
+  const or: any[] = [{ bot: bot._id }];
+  const uname = String(bot.userName || '').trim();
+  const bname = String(bot.botName || '').trim();
+  if (uname) or.push({ botUserName: uname });
+  else if (bname) or.push({ botName: bname });
+  return { $or: or };
+}
+
+async function loadAdminBotForChat(
+  id: string,
+): Promise<{ ok: boolean; bot?: any; status?: number; message?: string }> {
+  if (!isValidObjectId(id))
+    return { ok: false, status: 400, message: '机器人 ID 无效' };
+  const bot: any = await Bot.findById(id).select('_id botName userName').lean();
+  if (!bot) return { ok: false, status: 404, message: '机器人不存在' };
+  return { ok: true, bot };
+}
+
+export async function getAdminBotChatUsers(req: Request, res: Response) {
+  try {
+    const found = await loadAdminBotForChat(String(req.params.id || '').trim());
+    if (!found.ok) {
+      res
+        .status(found.status || 400)
+        .json({ success: false, message: found.message || '机器人不存在' });
+      return;
+    }
+    const bot = found.bot;
+    const docs = await BotChatMessage.find(adminBotChatFilter(bot))
+      .sort({ createdAt: -1 })
+      .limit(3000)
+      .lean();
+    const map = new Map<string, any>();
+    for (const d of docs as any[]) {
+      const uid = String(d.telegramUserId || '').trim();
+      if (!uid) continue;
+      let user = map.get(uid);
+      if (!user) {
+        user = {
+          telegramUserId: uid,
+          userName: '',
+          firstName: '',
+          lastName: '',
+          displayName: '',
+          total: 0,
+          lastAt: d.createdAt,
+          lastContent: '',
+        };
+        map.set(uid, user);
+      }
+      if (!user.userName && d.userName) user.userName = String(d.userName);
+      if (!user.firstName && d.firstName) user.firstName = String(d.firstName);
+      if (!user.lastName && d.lastName) user.lastName = String(d.lastName);
+      if (!user.lastContent)
+        user.lastContent = String(d.content || '').slice(0, 80);
+      user.total += 1;
+    }
+    const users = Array.from(map.values())
+      .map((u) => {
+        const fullName = [u.firstName, u.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        u.displayName = u.userName
+          ? `@${u.userName}`
+          : fullName || `用户 ${u.telegramUserId}`;
+        return u;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.lastAt || 0).getTime() - new Date(a.lastAt || 0).getTime(),
+      );
+    res.json({
+      success: true,
+      data: {
+        bot: {
+          id: String(bot._id),
+          botName: bot.botName || '',
+          userName: bot.userName || '',
+        },
+        totalUsers: users.length,
+        totalMessages: docs.length,
+        users,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `加载聊天记录失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function getAdminBotChatMessages(req: Request, res: Response) {
+  try {
+    const found = await loadAdminBotForChat(String(req.params.id || '').trim());
+    if (!found.ok) {
+      res
+        .status(found.status || 400)
+        .json({ success: false, message: found.message || '机器人不存在' });
+      return;
+    }
+    const userId = String(req.query.userId || '').trim();
+    if (!userId) {
+      res.status(400).json({ success: false, message: '缺少用户 ID' });
+      return;
+    }
+    const docs = await BotChatMessage.find({
+      ...adminBotChatFilter(found.bot),
+      telegramUserId: userId,
+    })
+      .sort({ createdAt: 1 })
+      .limit(1000)
+      .lean();
+    const messages = docs.map((d: any) => ({
+      id: String(d._id),
+      direction: d.direction,
+      kind: d.kind || 'text',
+      content: d.content,
+      createdAt: d.createdAt,
+    }));
+    res.json({ success: true, data: { messages } });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `加载聊天记录失败：${err?.message || err}`,
+    });
+  }
 }
 
 function maskToken(token: string): string {

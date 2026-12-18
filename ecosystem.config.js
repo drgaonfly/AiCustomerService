@@ -49,26 +49,26 @@ module.exports = {
     },
 
     // ── 媒体压缩（每天 04:00 扫描 tmp，压缩超过 TG 限制的图片/视频） ──
-    {
-      name: 'hookup-media-compress',
-      cwd: __dirname,
-      script: 'scripts/compress-media.js',
-      instances: 1,
-      autorestart: false,
-      watch: false,
-      exec_mode: 'fork',
-      cron_restart: '0 4 * * *',
-      env: {
-        NODE_ENV: 'production',
-      },
-      error_file: './logs/media-compress-error.log',
-      out_file: './logs/media-compress-out.log',
-      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
-      merge_logs: true,
-      max_size: '10M',
-      retain: 7,
-      compress: true,
-    },
+    // {
+    //   name: 'hookup-media-compress',
+    //   cwd: __dirname,
+    //   script: 'scripts/compress-media.js',
+    //   instances: 1,
+    //   autorestart: false,
+    //   watch: false,
+    //   exec_mode: 'fork',
+    //   cron_restart: '0 4 * * *',
+    //   env: {
+    //     NODE_ENV: 'production',
+    //   },
+    //   error_file: './logs/media-compress-error.log',
+    //   out_file: './logs/media-compress-out.log',
+    //   log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    //   merge_logs: true,
+    //   max_size: '10M',
+    //   retain: 7,
+    //   compress: true,
+    // },
 
     // ── Bot Webhook 注册（每小时 :30 重跑一次设置 Webhook） ───
     {

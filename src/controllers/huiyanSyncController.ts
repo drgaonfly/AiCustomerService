@@ -3,18 +3,21 @@ import { isValidObjectId } from 'mongoose';
 import HuiyanSyncRun from '../models/huiyanSyncRun';
 import { parsePriceTags } from '../models/huiyanSyncSetting';
 import {
+  getHuiyanAccount,
   getSyncSetting,
   isSyncBusy,
   requestStopSync,
   runView,
+  saveHuiyanAccount,
   saveSyncSetting,
 } from '../services/huiyanSyncService';
 
 export async function getSyncState(_req: Request, res: Response) {
   try {
-    const [config, docs] = await Promise.all([
+    const [config, docs, huiyanAccount] = await Promise.all([
       getSyncSetting(),
       HuiyanSyncRun.find({}).sort({ startedAt: -1 }).limit(20).lean(),
+      getHuiyanAccount(),
     ]);
     const history = docs.map((d: any) => runView(d));
     const runningDoc = docs.find((d: any) => d.status === 'running');
@@ -24,6 +27,7 @@ export async function getSyncState(_req: Request, res: Response) {
       success: true,
       data: {
         config,
+        huiyanAccount,
         running: Boolean(currentRun) || isSyncBusy(),
         currentRun,
         lastRun: lastFinished ? runView(lastFinished) : currentRun,
@@ -92,6 +96,22 @@ export async function updateSyncConfig(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `保存同步设置失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function updateHuiyanAccount(req: Request, res: Response) {
+  try {
+    const body = req.body || {};
+    const huiyanAccount = await saveHuiyanAccount({
+      username: body.username,
+      password: body.password,
+    });
+    res.json({ success: true, data: { huiyanAccount } });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      message: err?.message || '保存汇言账号失败',
     });
   }
 }

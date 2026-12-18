@@ -186,6 +186,24 @@
     </section>
 
     <section class="card">
+      <h2>汇言登录账号</h2>
+      <div class="grid2">
+        <div class="row">
+          <label class="f" for="syncHuiyanUsername">汇言账号（用户名）</label>
+          <input type="text" id="syncHuiyanUsername" autocomplete="off" placeholder="汇言登录用户名" />
+        </div>
+        <div class="row">
+          <label class="f" for="syncHuiyanPassword">汇言密码</label>
+          <input type="password" id="syncHuiyanPassword" autocomplete="new-password" placeholder="留空则不修改" />
+        </div>
+      </div>
+      <div class="hint" id="syncHuiyanHint">定时爬取任务调用汇言接口登录时使用该账号；密码变更后在此修改并保存即可，保存后下次登录立即生效。</div>
+      <div class="foot">
+        <button type="button" class="gold" id="saveHuiyanAccount">保存账号</button>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>任务进度
         <span class="sync-actions">
           <button type="button" class="danger" id="stopSync" hidden>停止任务</button>
@@ -348,7 +366,7 @@ function fmtTime(iso) {
 </script>
 <script src="/admin/config.js?v=20261217-11"></script>
 <script src="/admin/bots.js?v=20261217-11"></script>
-<script src="/admin/sync.js?v=20261217-11"></script>
+<script src="/admin/sync.js?v=20261218-1"></script>
 <script src="/admin/messages.js?v=20261217-11"></script>
 <script src="/admin/vendor/echarts.min.js?v=20261217-12"></script>
 <script src="/admin/analytics.js?v=20261217-21"></script>

@@ -17,6 +17,7 @@ import {
   updateSyncConfig,
   stopSync,
   deleteSyncRun,
+  updateHuiyanAccount,
 } from '../controllers/huiyanSyncController';
 import { getAnalytics } from '../controllers/huiyanAnalyticsController';
 
@@ -34,6 +35,7 @@ router.get('/models', listModels);
 router.get('/messages', listChatMessages);
 router.get('/sync', getSyncState);
 router.put('/sync/config', updateSyncConfig);
+router.put('/sync/huiyan-account', updateHuiyanAccount);
 router.post('/sync/stop', stopSync);
 router.delete('/sync/runs/:id', deleteSyncRun);
 router.get('/analytics', getAnalytics);

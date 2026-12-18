@@ -11,6 +11,7 @@ import HuiyanSyncRun, {
 import {
   huiyanAlbumsWithServerToken,
   normalizeAlbumQuery,
+  resetServerTokenCache,
 } from './huiyanApiService';
 import { buildHuiyanAlbumDoc, matchesPriceTag } from './huiyanAlbumService';
 import {
@@ -113,6 +114,55 @@ export async function saveSyncSetting(input: {
     priceTags: normalizePriceTags(saved.priceTags),
     updatedAt: saved.updatedAt || null,
   };
+}
+
+export interface HuiyanAccountView {
+  username: string;
+  hasDbPassword: boolean;
+  source: 'db' | 'env' | 'none';
+}
+
+export async function getHuiyanAccount(): Promise<HuiyanAccountView> {
+  const doc: any = await HuiyanSyncSetting.findOne({ key: 'default' }).lean();
+  const dbUser = String(doc?.huiyanUsername || '').trim();
+  const dbPass = String(doc?.huiyanPassword || '').trim();
+  const envUser = String(process.env.HUIYAN_USERNAME || '').trim();
+  const envPass = String(process.env.HUIYAN_PASSWORD || '').trim();
+  if (dbUser && dbPass) {
+    return { username: dbUser, hasDbPassword: true, source: 'db' };
+  }
+  if (envUser && envPass) {
+    return { username: envUser, hasDbPassword: Boolean(dbPass), source: 'env' };
+  }
+  return {
+    username: dbUser || envUser,
+    hasDbPassword: Boolean(dbPass),
+    source: 'none',
+  };
+}
+
+export async function saveHuiyanAccount(input: {
+  username: string;
+  password?: string;
+}): Promise<HuiyanAccountView> {
+  const username = String(input.username ?? '').trim();
+  const password = String(input.password ?? '').trim();
+  if (!username) throw new Error('请输入汇言账号');
+  const existing: any = await HuiyanSyncSetting.findOne({
+    key: 'default',
+  }).lean();
+  if (!password && !String(existing?.huiyanPassword || '').trim()) {
+    throw new Error('请输入汇言密码');
+  }
+  const patch: any = { huiyanUsername: username };
+  if (password) patch.huiyanPassword = password;
+  await HuiyanSyncSetting.findOneAndUpdate(
+    { key: 'default' },
+    { $set: patch, $setOnInsert: { key: 'default' } },
+    { new: true, upsert: true, setDefaultsOnInsert: true },
+  ).lean();
+  resetServerTokenCache();
+  return getHuiyanAccount();
 }
 
 export class SyncBusyError extends Error {

@@ -1,5 +1,6 @@
 "use strict";
 let syncDirty = false;
+let accountDirty = false;
 const SYNC_STATUS_LABEL = { running: "同步中", success: "已完成", failed: "失败", stopped: "已停止" };
 const SYNC_STATUS_CLS = { running: "running", success: "on", failed: "off", stopped: "" };
 
@@ -94,6 +95,24 @@ function renderSync(data) {
   $("syncConfigHint").textContent = cfg.updatedAt
     ? `上次保存：${fmtTime(cfg.updatedAt)}`
     : "使用默认设置，保存后生效";
+
+  const acct = data.huiyanAccount || {};
+  if (!accountDirty) {
+    $("syncHuiyanUsername").value = acct.username || "";
+    $("syncHuiyanPassword").value = "";
+  }
+  const acctHint = $("syncHuiyanHint");
+  const acctBase = "定时爬取任务调用汇言接口登录时使用该账号；密码变更后在此修改并保存即可，保存后下次登录立即生效。";
+  if (acct.source === "db") {
+    acctHint.textContent = `当前使用后台配置的汇言账号（密码已保存，留空则保持原密码）。${acctBase}`;
+    $("syncHuiyanPassword").placeholder = "留空则保持原密码";
+  } else if (acct.source === "env") {
+    acctHint.textContent = `当前使用 .env 中的汇言账号；在此保存后将优先使用后台配置。${acctBase}`;
+    $("syncHuiyanPassword").placeholder = "请输入汇言密码";
+  } else {
+    acctHint.textContent = `当前未配置汇言账号，请填写账号和密码后保存。${acctBase}`;
+    $("syncHuiyanPassword").placeholder = "请输入汇言密码";
+  }
 
   const running = Boolean(data.running);
   const task = data.currentRun || data.lastRun || null;
@@ -242,6 +261,37 @@ async function saveSyncSetting() {
   }
 }
 
+async function saveHuiyanAccount() {
+  const username = $("syncHuiyanUsername").value.trim();
+  const password = $("syncHuiyanPassword").value;
+  if (!username) {
+    toast("请输入汇言账号");
+    $("syncHuiyanUsername").focus();
+    return;
+  }
+  const btn = $("saveHuiyanAccount");
+  btn.disabled = true;
+  try {
+    const body = { username };
+    if (password.trim()) body.password = password;
+    const res = await fetch("/api/admin/ai/sync/huiyan-account", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    accountDirty = false;
+    $("syncHuiyanPassword").value = "";
+    toast("汇言账号已保存");
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "保存失败");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function stopSyncTask() {
   if (!confirm("确定停止当前同步任务吗？已保存的数据不受影响。")) return;
   const btn = $("stopSync");
@@ -279,6 +329,10 @@ async function deleteSyncRun(id, btn) {
 
 $("refreshSync").addEventListener("click", loadSync);
 $("saveSync").addEventListener("click", saveSyncSetting);
+$("saveHuiyanAccount").addEventListener("click", saveHuiyanAccount);
+["syncHuiyanUsername", "syncHuiyanPassword"].forEach((id) => {
+  $(id).addEventListener("input", () => { accountDirty = true; });
+});
 $("stopSync").addEventListener("click", stopSyncTask);
 $("syncRuns").addEventListener("click", (e) => {
   const btn = e.target.closest('button[data-action="delete-run"]');

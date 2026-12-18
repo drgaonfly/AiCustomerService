@@ -33,6 +33,8 @@ export interface IHuiyanSyncSetting extends Document {
   batchSize: number;
   intervalMs: number;
   priceTags: number[];
+  huiyanUsername: string;
+  huiyanPassword: string;
   updatedAt?: Date;
 }
 
@@ -44,6 +46,8 @@ const huiyanSyncSettingSchema = new Schema<IHuiyanSyncSetting>(
     batchSize: { type: Number, default: 20 },
     intervalMs: { type: Number, default: 3000 },
     priceTags: { type: [Number], default: [2] },
+    huiyanUsername: { type: String, default: '' },
+    huiyanPassword: { type: String, default: '' },
   },
   { timestamps: true },
 );

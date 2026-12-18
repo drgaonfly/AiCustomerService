@@ -10,6 +10,7 @@
 
 import fetch from 'node-fetch';
 import createDebug from 'debug';
+import HuiyanSyncSetting from '../models/huiyanSyncSetting';
 
 const debug = createDebug('service:huiyan');
 
@@ -261,24 +262,49 @@ const SERVER_TOKEN_TTL_MS = 30 * 60 * 1000;
 let serverToken = '';
 let serverTokenAt = 0;
 
-export function hasServerCredentials(): boolean {
-  return Boolean(process.env.HUIYAN_USERNAME && process.env.HUIYAN_PASSWORD);
+export async function getServerCredentials(): Promise<{
+  username: string;
+  password: string;
+  source: 'db' | 'env' | 'none';
+}> {
+  try {
+    const doc: any = await HuiyanSyncSetting.findOne({ key: 'default' }).lean();
+    const dbUser = String(doc?.huiyanUsername || '').trim();
+    const dbPass = String(doc?.huiyanPassword || '').trim();
+    if (dbUser && dbPass) {
+      return { username: dbUser, password: dbPass, source: 'db' };
+    }
+  } catch (err: any) {
+    debug('读取后台汇言账号失败: %s', err?.message || err);
+  }
+  const envUser = String(process.env.HUIYAN_USERNAME || '').trim();
+  const envPass = String(process.env.HUIYAN_PASSWORD || '').trim();
+  if (envUser && envPass) {
+    return { username: envUser, password: envPass, source: 'env' };
+  }
+  return { username: '', password: '', source: 'none' };
+}
+
+export function resetServerTokenCache() {
+  serverToken = '';
+  serverTokenAt = 0;
 }
 
 async function serverLogin(): Promise<string> {
-  if (!hasServerCredentials()) {
+  const creds = await getServerCredentials();
+  if (!creds.username || !creds.password) {
     throw new HuiyanHttpError(
       500,
-      '服务端未配置汇言账号，请在 .env 设置 HUIYAN_USERNAME / HUIYAN_PASSWORD',
+      '服务端未配置汇言账号，请在后台「爬取任务 → 汇言登录账号」或 .env 设置 HUIYAN_USERNAME / HUIYAN_PASSWORD',
     );
   }
-  const { token } = await huiyanLogin(
-    process.env.HUIYAN_USERNAME!,
-    process.env.HUIYAN_PASSWORD!,
-  );
+  const { token } = await huiyanLogin(creds.username, creds.password);
   serverToken = token;
   serverTokenAt = Date.now();
-  debug('服务端汇言账号登录成功');
+  debug(
+    '服务端汇言账号登录成功（来源：%s）',
+    creds.source === 'db' ? '后台配置' : '.env',
+  );
   return token;
 }
 

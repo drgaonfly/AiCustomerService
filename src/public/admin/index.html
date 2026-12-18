@@ -304,6 +304,23 @@
   </div>
 </div>
 
+<div id="botKnowledgeModal" class="modal" hidden>
+  <div class="modal-backdrop" data-knowledge-close></div>
+  <div class="modal-panel" role="dialog" aria-modal="true">
+    <h2>机器人知识库 <span id="botKnowledgeName" class="hint" style="margin:0;font-weight:400"></span></h2>
+    <div class="row">
+      <label class="f" for="botKnowledgeContent">专属知识库（次级，仅该机器人使用）</label>
+      <textarea id="botKnowledgeContent" style="min-height:220px" placeholder="填写该机器人专属的补充知识..."></textarea>
+      <div class="hint">优先级低于「AI 配置」中的公共知识库：两者冲突时以公共知识库为准，不冲突时作为补充；保存后立即生效</div>
+    </div>
+    <div class="foot">
+      <button type="button" class="gold" id="saveBotKnowledge">保存</button>
+      <button type="button" class="danger" id="clearBotKnowledge">清空知识库</button>
+      <button type="button" data-knowledge-close>取消</button>
+    </div>
+  </div>
+</div>
+
 <div id="mediaViewer" class="viewer" hidden>
   <div class="viewer-backdrop" data-viewer-close></div>
   <div class="viewer-panel" role="dialog" aria-modal="true">
@@ -365,7 +382,7 @@ function fmtTime(iso) {
 }
 </script>
 <script src="/admin/config.js?v=20261218-1"></script>
-<script src="/admin/bots.js?v=20261218-3"></script>
+<script src="/admin/bots.js?v=20261218-5"></script>
 <script src="/admin/sync.js?v=20261218-2"></script>
 <script src="/admin/messages.js?v=20261218-3"></script>
 <script src="/admin/vendor/echarts.min.js?v=20261217-12"></script>

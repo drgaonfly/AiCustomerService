@@ -12,6 +12,8 @@ import {
   listChatMessages,
   getAdminBotChatUsers,
   getAdminBotChatMessages,
+  getAdminBotKnowledge,
+  updateAdminBotKnowledge,
   lookupHuiyanAlbum,
 } from '../controllers/adminAiController';
 import {
@@ -35,6 +37,8 @@ router.post('/bots/:id/stop', stopAdminBot);
 router.delete('/bots/:id', deleteAdminBot);
 router.get('/bots/:id/chat/users', getAdminBotChatUsers);
 router.get('/bots/:id/chat/messages', getAdminBotChatMessages);
+router.get('/bots/:id/knowledge', getAdminBotKnowledge);
+router.put('/bots/:id/knowledge', updateAdminBotKnowledge);
 router.get('/models', listModels);
 router.get('/messages', listChatMessages);
 router.get('/sync', getSyncState);

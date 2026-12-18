@@ -15,23 +15,6 @@
       font-size: 15px;
     }
 
-    .topbar {
-      position: sticky; top: 0; z-index: 10;
-      display: flex; align-items: center; gap: 8px;
-      padding: 12px 14px;
-      background: var(--tg-theme-bg-color, #fff);
-      border-bottom: 1px solid rgba(127,127,127,.18);
-    }
-    .back-btn {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 32px; height: 32px; border-radius: 50%;
-      border: none; cursor: pointer; font-size: 18px; line-height: 1;
-      background: var(--tg-theme-secondary-bg-color, #f5f5f5);
-      color: var(--tg-theme-text-color, #000);
-    }
-    .back-btn:active { opacity: .6; }
-    .topbar-title { font-size: 16px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
     .page { padding: 12px 14px 40px; }
 
     .user-item {
@@ -70,10 +53,6 @@
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <button type="button" class="back-btn" id="backBtn" aria-label="返回">‹</button>
-    <div class="topbar-title" id="topTitle">聊天记录</div>
-  </div>
   <div class="page" id="pageContent">
     <div class="empty">加载中…</div>
   </div>
@@ -117,7 +96,7 @@
     }
 
     function setTitle(text) {
-      document.getElementById('topTitle').textContent = text;
+      document.title = text || '聊天记录';
     }
 
     function renderLoading() {
@@ -204,7 +183,6 @@
       location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
     }
 
-    document.getElementById('backBtn').addEventListener('click', handleBack);
     document.getElementById('pageContent').addEventListener('click', (e) => {
       const item = e.target.closest('.user-item');
       if (!item) return;

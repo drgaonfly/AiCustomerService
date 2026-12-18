@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>专属知识库</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--tg-theme-bg-color, #fff);
+      color: var(--tg-theme-text-color, #000);
+      font-size: 15px;
+      padding-bottom: 100px;
+    }
+
+    .page { padding: 14px; }
+
+    textarea {
+      width: 100%; min-height: 300px; resize: vertical;
+      padding: 12px;
+      border: 1px solid var(--tg-theme-hint-color, #ccc);
+      border-radius: 12px; font-size: 14px; line-height: 1.6;
+      background: var(--tg-theme-bg-color, #fff);
+      color: var(--tg-theme-text-color, #000);
+      outline: none; font-family: inherit;
+    }
+    textarea:focus { border-color: var(--tg-theme-button-color, #2481cc); }
+
+    .row-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--tg-theme-hint-color, #888); }
+
+    .actions {
+      position: fixed; left: 14px; right: 14px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      z-index: 20;
+      display: flex; gap: 10px;
+    }
+    .action-btn {
+      flex: 1; padding: 12px;
+      border-radius: 12px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
+    }
+    .action-btn:active { opacity: .7; }
+    .action-btn:disabled { opacity: .5; cursor: wait; }
+    .clear-btn {
+      border: 1px solid rgba(255,59,48,.45);
+      background: var(--tg-theme-bg-color, #fff);
+      color: #ff3b30;
+    }
+    .save-btn {
+      flex: 1;
+      border: none;
+      background: var(--tg-theme-button-color, #2481cc);
+      color: var(--tg-theme-button-text-color, #fff);
+    }
+
+    .toast {
+      position: fixed; bottom: 84px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(0,0,0,.78); color: #fff;
+      padding: 10px 20px; border-radius: 20px; font-size: 14px;
+      opacity: 0; transition: all .3s; pointer-events: none; white-space: nowrap; z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <textarea id="knowledgeInput" placeholder="例如：本店的专属套餐、活动说明、特殊规则等…"></textarea>
+    <div class="row-meta">
+      <span id="statusText">加载中…</span>
+      <span id="countText">0 字</span>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="action-btn clear-btn" id="clearBtn">清空</button>
+    <button type="button" class="action-btn save-btn" id="saveBtn">保存</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const BOT_ID = tg.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('botId') || '';
+    const API_BASE = window.location.origin;
+
+    const input = document.getElementById('knowledgeInput');
+    const statusText = document.getElementById('statusText');
+    const countText = document.getElementById('countText');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateCount() {
+      countText.textContent = `${input.value.length} 字`;
+    }
+
+    function goBack() {
+      location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
+    }
+
+    try {
+      tg.BackButton.show();
+      tg.BackButton.onClick(goBack);
+    } catch {}
+    input.addEventListener('input', updateCount);
+
+    async function clearKnowledge() {
+      if (!BOT_ID) return;
+      const btn = document.getElementById('clearBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/mini-app/knowledge`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-init-data': tg.initData,
+            'x-bot-id': BOT_ID,
+          },
+          body: JSON.stringify({ content: '' }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.success) {
+          throw new Error(payload.message || `清空失败（HTTP ${res.status}）`);
+        }
+        input.value = '';
+        updateCount();
+        statusText.textContent = '已清空';
+        showToast('✅ 已清空');
+      } catch (err) {
+        showToast('❌ 清空失败：' + (err?.message || ''));
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('saveBtn').addEventListener('click', save);
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      const confirmText = '确定清空专属知识库吗？清空后不可恢复。';
+      if (tg.showConfirm) {
+        tg.showConfirm(confirmText, (ok) => {
+          if (ok) clearKnowledge();
+        });
+      } else if (window.confirm(confirmText)) {
+        clearKnowledge();
+      }
+    });
+
+    async function init() {
+      if (!BOT_ID) {
+        statusText.textContent = '缺少机器人参数';
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/mini-app/knowledge`, {
+          headers: { 'x-init-data': tg.initData, 'x-bot-id': BOT_ID },
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.success) {
+          throw new Error(payload.message || `加载失败（HTTP ${res.status}）`);
+        }
+        input.value = payload.data?.content || '';
+        updateCount();
+        statusText.textContent = payload.data?.updatedAt ? '已加载' : '尚未配置';
+      } catch (err) {
+        statusText.textContent = err?.message || '加载失败';
+        showToast('❌ 加载失败：' + (err?.message || ''));
+      }
+    }
+
+    async function save() {
+      if (!BOT_ID) return;
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/mini-app/knowledge`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-init-data': tg.initData,
+            'x-bot-id': BOT_ID,
+          },
+          body: JSON.stringify({ content: input.value }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.success) {
+          throw new Error(payload.message || `保存失败（HTTP ${res.status}）`);
+        }
+        statusText.textContent = '已保存';
+        showToast('✅ 保存成功');
+      } catch (err) {
+        showToast('❌ 保存失败：' + (err?.message || ''));
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

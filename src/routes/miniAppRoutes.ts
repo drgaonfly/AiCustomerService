@@ -9,6 +9,8 @@ import {
   getPublicConfig,
   getOwnerChatUsers,
   getOwnerChatMessages,
+  getOwnerKnowledge,
+  updateOwnerKnowledge,
 } from '../controllers/miniAppController';
 
 const router = express.Router();
@@ -21,5 +23,7 @@ router.get('/auto-replies', getAutoReplies);
 router.post('/auto-replies', saveAutoReplies);
 router.get('/chat/users', getOwnerChatUsers);
 router.get('/chat/messages', getOwnerChatMessages);
+router.get('/knowledge', getOwnerKnowledge);
+router.put('/knowledge', updateOwnerKnowledge);
 
 export default router;

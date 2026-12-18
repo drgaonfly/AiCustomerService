@@ -1,6 +1,7 @@
 "use strict";
 let botsById = new Map();
 let editingBotId = "";
+let editingKnowledgeBotId = "";
 let botsData = null;
 
 function botMatchesQuery(b, query) {
@@ -72,6 +73,7 @@ function renderBots(data) {
           <div>${modeText} · ${seen}</div>
           <div class="bot-actions">
             <button type="button" data-action="edit" data-id="${esc(b.id)}">编辑</button>
+            <button type="button" data-action="knowledge" data-id="${esc(b.id)}">知识库</button>
             <button type="button" data-action="chat" data-id="${esc(b.id)}">聊天记录</button>
             <button type="button" data-action="restart" data-id="${esc(b.id)}">${restartLabel}</button>
             ${enabled ? `<button type="button" class="danger" data-action="stop" data-id="${esc(b.id)}">停用</button>` : ""}
@@ -149,6 +151,82 @@ function closeBotEditModal() {
   $("botEditModal").hidden = true;
 }
 
+async function openBotKnowledgeModal(id) {
+  const b = botsById.get(String(id));
+  editingKnowledgeBotId = String(id);
+  $("botKnowledgeName").textContent = b ? (b.botName || b.userName || "未命名机器人") : "";
+  $("botKnowledgeContent").value = "";
+  $("botKnowledgeContent").disabled = true;
+  $("saveBotKnowledge").disabled = true;
+  $("botKnowledgeModal").hidden = false;
+  try {
+    const res = await fetch(`/api/admin/ai/bots/${encodeURIComponent(id)}/knowledge`);
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "加载失败");
+    if (editingKnowledgeBotId !== String(id)) return;
+    $("botKnowledgeContent").value = payload.data?.content || "";
+    $("botKnowledgeContent").disabled = false;
+    $("saveBotKnowledge").disabled = false;
+    setTimeout(() => $("botKnowledgeContent").focus(), 30);
+  } catch (err) {
+    closeBotKnowledgeModal();
+    toast(err?.message || "加载知识库失败");
+  }
+}
+
+function closeBotKnowledgeModal() {
+  editingKnowledgeBotId = "";
+  $("botKnowledgeModal").hidden = true;
+}
+
+async function saveBotKnowledge() {
+  if (!editingKnowledgeBotId) return;
+  const btn = $("saveBotKnowledge");
+  btn.disabled = true;
+  try {
+    const res = await fetch(
+      `/api/admin/ai/bots/${encodeURIComponent(editingKnowledgeBotId)}/knowledge`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: $("botKnowledgeContent").value }),
+      },
+    );
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    toast(payload.message || "知识库已保存");
+    closeBotKnowledgeModal();
+  } catch (err) {
+    toast(err?.message || "保存失败");
+    btn.disabled = false;
+  }
+}
+
+async function clearBotKnowledge() {
+  if (!editingKnowledgeBotId) return;
+  if (!confirm("确定清空该机器人的专属知识库吗？清空后不可恢复。")) return;
+  const btn = $("clearBotKnowledge");
+  btn.disabled = true;
+  try {
+    const res = await fetch(
+      `/api/admin/ai/bots/${encodeURIComponent(editingKnowledgeBotId)}/knowledge`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "" }),
+      },
+    );
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "清空失败");
+    $("botKnowledgeContent").value = "";
+    toast(payload.message || "知识库已清空");
+    closeBotKnowledgeModal();
+  } catch (err) {
+    toast(err?.message || "清空失败");
+    btn.disabled = false;
+  }
+}
+
 async function saveBotEdit() {
   if (!editingBotId) return;
   const btn = $("saveBotEdit");
@@ -222,6 +300,10 @@ $("botList").addEventListener("click", (e) => {
     openBotEditModal(id);
     return;
   }
+  if (action === "knowledge") {
+    openBotKnowledgeModal(id);
+    return;
+  }
   if (action === "chat") {
     window.open(
       `/admin/bot-chat.html?botId=${encodeURIComponent(id)}`,
@@ -235,8 +317,15 @@ $("botEditModal").addEventListener("click", (e) => {
   if (e.target.closest("[data-edit-close]")) closeBotEditModal();
 });
 $("saveBotEdit").addEventListener("click", saveBotEdit);
+$("botKnowledgeModal").addEventListener("click", (e) => {
+  if (e.target.closest("[data-knowledge-close]")) closeBotKnowledgeModal();
+});
+$("saveBotKnowledge").addEventListener("click", saveBotKnowledge);
+$("clearBotKnowledge").addEventListener("click", clearBotKnowledge);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("botEditModal").hidden) closeBotEditModal();
+  if (e.key !== "Escape") return;
+  if (!$("botEditModal").hidden) closeBotEditModal();
+  if (!$("botKnowledgeModal").hidden) closeBotKnowledgeModal();
 });
 $("newBotOwner").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addBot();

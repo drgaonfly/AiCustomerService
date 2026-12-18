@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { findDaQuanAlbumsForAi } from '../../services/huiyanAlbumService';
 import AiConfig from '../../models/aiConfig';
+import PrivateKnowledge from '../../models/privateKnowledge';
 import { AI_PROVIDERS, normalizeProvider } from '../../services/aiProviders';
 
 const debug = createDebug('bot:ai');
@@ -141,12 +142,22 @@ const DEFAULT_SYSTEM_RULES = [
 function buildSystemPrompt(
   knowledge: string,
   supportContactText?: string,
+  privateKnowledge?: string,
 ): string {
   const priceRule =
     '价格问题以【业务资料】为准：业务资料里写明了价格、套餐或收费标准时，按资料内容自然回答，不要编造资料里没有的数字；业务资料里没有具体价格时，再回复「最终价格可凭编号咨询客服」。不要主动讨论价格，也绝对不要提及或编造具体服务人员的原始价格字段。';
   const supportRule = supportContactText
     ? `客户要求人工客服、联系客服或询问客服联系方式时，直接回复人工客服联系方式：${supportContactText}；不要编造其他联系方式，也不要只泛泛地说「请联系客服」。`
     : '未配置人工客服联系方式；客户要求人工客服或联系方式时，如实说明暂未提供人工客服联系方式，不要编造联系方式。';
+  const privateText = String(privateKnowledge || '').trim();
+  const privateSection = privateText
+    ? [
+        '',
+        '【机器人专属资料（次级，仅作补充）】',
+        privateText,
+        '资料优先级规则：【业务资料】是公共知识库，优先级最高；【机器人专属资料】是当前机器人的次级知识库，优先级低于【业务资料】。两者冲突或不一致时一律以【业务资料】为准；两者不冲突时可结合【机器人专属资料】补充回答。',
+      ]
+    : [];
   return [
     DEFAULT_SYSTEM_RULES,
     priceRule,
@@ -154,6 +165,7 @@ function buildSystemPrompt(
     '',
     '【业务资料】',
     knowledge,
+    ...privateSection,
   ].join('\n');
 }
 
@@ -766,6 +778,7 @@ function extractResponsesText(data: any): string {
 export interface ChatWithAiOptions {
   onSearchStart?: (leadText?: string) => void | Promise<void>;
   shownAlbumIds?: string[];
+  botId?: string;
 }
 
 export async function chatWithAi(
@@ -775,6 +788,18 @@ export async function chatWithAi(
 ): Promise<AiReplyResult> {
   const cfg = await getConfig();
   if (!cfg) throw new Error('AI 客服未启用或未配置 API Key');
+
+  let privateKnowledge = '';
+  if (options?.botId) {
+    try {
+      const doc: any = await PrivateKnowledge.findOne({
+        bot: options.botId,
+      }).lean();
+      privateKnowledge = String(doc?.content || '').trim();
+    } catch (err: any) {
+      debug('读取机器人专属知识库失败: %s', err?.message || err);
+    }
+  }
 
   let lastItems: any[] = [];
   let searched = false;
@@ -935,7 +960,11 @@ export async function chatWithAi(
     };
   };
 
-  const systemPrompt = buildSystemPrompt(cfg.knowledge, cfg.supportContactText);
+  const systemPrompt = buildSystemPrompt(
+    cfg.knowledge,
+    cfg.supportContactText,
+    privateKnowledge,
+  );
 
   const chatBranch = async (): Promise<string | null | undefined> => {
     const messages: ChatMessage[] = [

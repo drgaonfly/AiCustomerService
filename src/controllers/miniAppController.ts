@@ -7,6 +7,7 @@ import Bot from '../models/bot';
 import BotUser from '../models/botUser';
 import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
+import PrivateKnowledge from '../models/privateKnowledge';
 import { formatBasePrice, toSupportUrl } from '../services/supportService';
 import createDebug from 'debug';
 
@@ -465,6 +466,65 @@ export const getOwnerChatMessages = async (req: Request, res: Response) => {
   } catch (err: any) {
     return res.status(500).json({
       message: `加载聊天记录失败：${err?.message || err}`,
+    });
+  }
+};
+
+const MAX_PRIVATE_KNOWLEDGE_CHARS = 50_000;
+
+export const getOwnerKnowledge = async (req: Request, res: Response) => {
+  try {
+    const auth = await authenticateOwnerBot(req);
+    if (!auth.ok) {
+      return res
+        .status(auth.status || 401)
+        .json({ message: auth.message || '无权限' });
+    }
+    const doc: any = await PrivateKnowledge.findOne({ bot: auth.bot._id })
+      .select('content updatedAt')
+      .lean();
+    return res.json({
+      success: true,
+      data: {
+        content: doc?.content || '',
+        updatedAt: doc?.updatedAt || null,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      message: `加载知识库失败：${err?.message || err}`,
+    });
+  }
+};
+
+export const updateOwnerKnowledge = async (req: Request, res: Response) => {
+  try {
+    const auth = await authenticateOwnerBot(req);
+    if (!auth.ok) {
+      return res
+        .status(auth.status || 401)
+        .json({ message: auth.message || '无权限' });
+    }
+    const content = String(req.body?.content ?? '');
+    if (content.length > MAX_PRIVATE_KNOWLEDGE_CHARS) {
+      return res.status(400).json({
+        message: `知识库内容不能超过 ${MAX_PRIVATE_KNOWLEDGE_CHARS} 字`,
+      });
+    }
+    const doc: any = await PrivateKnowledge.findOneAndUpdate(
+      { bot: auth.bot._id },
+      { $set: { content } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    )
+      .select('content updatedAt')
+      .lean();
+    return res.json({
+      success: true,
+      data: { content: doc?.content || '', updatedAt: doc?.updatedAt || null },
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      message: `保存知识库失败：${err?.message || err}`,
     });
   }
 };

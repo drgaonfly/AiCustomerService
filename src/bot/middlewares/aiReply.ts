@@ -339,6 +339,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       text.length > 1000 ? text.slice(0, 1000) : text,
       {
         shownAlbumIds,
+        botId: ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
         onSearchStart: async (leadText?: string) => {
           debug('AI 准备查询并发送等待话术 user=%d', userId);
           if (waitingSent) return;

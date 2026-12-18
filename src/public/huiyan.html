@@ -282,8 +282,9 @@
   <div class="bar-inner">
     <div class="brand">地区查询
       <span class="owner-btns">
-        <button type="button" id="ownerChatBtn" class="owner-edit-btn" hidden>💬 聊天</button>
         <button type="button" id="ownerEditBtn" class="owner-edit-btn" hidden>⚙ 配置</button>
+        <button type="button" id="ownerChatBtn" class="owner-edit-btn" hidden>💬 聊天</button>
+        <button type="button" id="ownerKnowledgeBtn" class="owner-edit-btn" hidden>📚 知识库</button>
       </span>
     </div>
     <div class="seg" id="priceTag" role="tablist" aria-label="分类">
@@ -700,6 +701,7 @@ async function detectOwner() {
     isOwner = true;
     $("ownerEditBtn").hidden = false;
     $("ownerChatBtn").hidden = false;
+    $("ownerKnowledgeBtn").hidden = false;
   } catch {}
 }
 
@@ -711,6 +713,11 @@ function openOwnerConfig() {
 function openOwnerChats() {
   if (!isOwner) return;
   location.href = `/mini-app/bot-chats.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
+}
+
+function openOwnerKnowledge() {
+  if (!isOwner) return;
+  location.href = `/mini-app/bot-knowledge.html?botId=${encodeURIComponent(MINI_BOT_ID)}`;
 }
 
 function skeleton() {
@@ -902,6 +909,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
 
   $("ownerEditBtn").addEventListener("click", openOwnerConfig);
   $("ownerChatBtn").addEventListener("click", openOwnerChats);
+  $("ownerKnowledgeBtn").addEventListener("click", openOwnerKnowledge);
 
   $("sheetGallery").addEventListener("scroll", updateGalleryNav);
   $("galPrev").addEventListener("click", () => goSlide(-1));

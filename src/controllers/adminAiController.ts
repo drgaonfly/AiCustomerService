@@ -7,6 +7,7 @@ import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
 import Bot from '../models/bot';
 import BotUser from '../models/botUser';
+import PrivateKnowledge from '../models/privateKnowledge';
 import {
   getBotPresence,
   pruneTracker,
@@ -396,6 +397,72 @@ export async function getAdminBotChatMessages(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `加载聊天记录失败：${err?.message || err}`,
+    });
+  }
+}
+
+const MAX_KNOWLEDGE_CHARS = 50_000;
+
+export async function getAdminBotKnowledge(req: Request, res: Response) {
+  try {
+    const found = await loadAdminBotForChat(String(req.params.id || '').trim());
+    if (!found.ok) {
+      res
+        .status(found.status || 400)
+        .json({ success: false, message: found.message || '机器人不存在' });
+      return;
+    }
+    const doc: any = await PrivateKnowledge.findOne({ bot: found.bot._id })
+      .select('content updatedAt')
+      .lean();
+    res.json({
+      success: true,
+      data: {
+        content: doc?.content || '',
+        updatedAt: doc?.updatedAt || null,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `加载机器人知识库失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function updateAdminBotKnowledge(req: Request, res: Response) {
+  try {
+    const found = await loadAdminBotForChat(String(req.params.id || '').trim());
+    if (!found.ok) {
+      res
+        .status(found.status || 400)
+        .json({ success: false, message: found.message || '机器人不存在' });
+      return;
+    }
+    const content = String(req.body?.content ?? '');
+    if (content.length > MAX_KNOWLEDGE_CHARS) {
+      res.status(400).json({
+        success: false,
+        message: `知识库内容不能超过 ${MAX_KNOWLEDGE_CHARS} 字`,
+      });
+      return;
+    }
+    const doc: any = await PrivateKnowledge.findOneAndUpdate(
+      { bot: found.bot._id },
+      { $set: { content } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    )
+      .select('content updatedAt')
+      .lean();
+    res.json({
+      success: true,
+      message: '知识库已保存',
+      data: { content: doc?.content || '', updatedAt: doc?.updatedAt || null },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `保存机器人知识库失败：${err?.message || err}`,
     });
   }
 }

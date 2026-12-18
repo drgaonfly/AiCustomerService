@@ -4,6 +4,7 @@ import { MyContext } from '../types';
 import { AiEntryQuery, chatWithAi, isAiEnabled } from '../services/aiService';
 import { mediaSource } from '../utils/mediaSource';
 import { isHuiyanLocalMediaUrl } from '../../services/huiyanMediaService';
+import { getSupportUrl } from '../../services/supportService';
 
 const debug = createDebug('bot:ai');
 
@@ -108,29 +109,37 @@ function albumCaption(it: any): string {
 function albumKeyboard(
   query?: AiEntryQuery,
   botId?: string,
+  supportUrl?: string,
 ): InlineKeyboard | undefined {
   const base = (process.env.WEBHOOK_URL || '').replace(/\/+$/, '');
-  if (!base) return undefined;
-  const params = new URLSearchParams();
-  if (query?.province) params.set('province', query.province);
-  if (query?.city) params.set('city', query.city);
-  if (query?.priceTag) params.set('priceTag', String(query.priceTag));
-  if (botId) params.set('botId', botId);
-  // 每次生成的链接都不同，避免 Telegram 复用已打开的小程序页面导致切换卡片不刷新
-  params.set('_t', String(Date.now()));
-  const qs = params.toString();
-  const url = query?.keyword
-    ? `${base}/mini-app/album/${encodeURIComponent(query.keyword)}${
-        qs ? `?${qs}` : ''
-      }`
-    : `${base}/mini-app/huiyan.html${qs ? `?${qs}` : ''}`;
   const kb = new InlineKeyboard();
-  if (url.startsWith('https://')) {
-    kb.webApp('地区查询', url);
-  } else {
-    kb.url('地区查询', url);
+  let hasButton = false;
+  if (base) {
+    const params = new URLSearchParams();
+    if (query?.province) params.set('province', query.province);
+    if (query?.city) params.set('city', query.city);
+    if (query?.priceTag) params.set('priceTag', String(query.priceTag));
+    if (botId) params.set('botId', botId);
+    // 每次生成的链接都不同，避免 Telegram 复用已打开的小程序页面导致切换卡片不刷新
+    params.set('_t', String(Date.now()));
+    const qs = params.toString();
+    const url = query?.keyword
+      ? `${base}/mini-app/album/${encodeURIComponent(query.keyword)}${
+          qs ? `?${qs}` : ''
+        }`
+      : `${base}/mini-app/huiyan.html${qs ? `?${qs}` : ''}`;
+    if (url.startsWith('https://')) {
+      kb.webApp('地区查询', url);
+    } else {
+      kb.url('地区查询', url);
+    }
+    hasButton = true;
   }
-  return kb;
+  if (supportUrl) {
+    kb.url('联系客服', supportUrl);
+    hasButton = true;
+  }
+  return hasButton ? kb : undefined;
 }
 
 const WAITING_PHRASES = [
@@ -351,14 +360,9 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       ? albumKeyboard(
           entryQuery,
           ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
+          await getSupportUrl((ctx.currentBot as any)?.supportUsername),
         )
       : undefined;
-    const sendText = async () => {
-      await ctx.reply(reply, {
-        link_preview_options: { is_disabled: true },
-        ...(entryKb ? { reply_markup: entryKb } : {}),
-      } as any);
-    };
 
     const sentAlbumIds = new Set<string>();
     const albums: any[] = [];
@@ -370,6 +374,16 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       }
       albums.push(it);
     }
+
+    const finalReply = albums.length
+      ? `${reply}\n\n如果看中哪个，请复制编号联系客服安排～`
+      : reply;
+    const sendText = async () => {
+      await ctx.reply(finalReply, {
+        link_preview_options: { is_disabled: true },
+        ...(entryKb ? { reply_markup: entryKb } : {}),
+      } as any);
+    };
 
     debug(
       'AI 回复已生成 user=%d items=%d attachEntry=%s',

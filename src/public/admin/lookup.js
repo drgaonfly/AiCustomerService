@@ -15,12 +15,6 @@ const LOOKUP_CONTACT_LABELS = {
   other: "其他",
 };
 
-function lkIdText(id) {
-  const s = String(id ?? "").trim();
-  if (!s) return "";
-  return /^T/i.test(s) ? s : `T${s}`;
-}
-
 function lkAgeText(it) {
   const raw = it?.age;
   const n = Number(String(raw ?? "").trim());
@@ -77,7 +71,7 @@ function lkContactsHtml(it) {
   const rows = [];
   const push = (label, value) => {
     rows.push(
-      `<div class="lk-field"><div class="lk-k">${esc(label)}</div><div class="lk-v">${esc(value)}</div></div>`,
+      `<button type="button" class="lk-field lk-copy-field" data-copy="${esc(value)}" title="点击复制"><div class="lk-k">${esc(label)} <span class="lk-copy-hint">复制</span></div><div class="lk-v">${esc(value)}</div></button>`,
     );
   };
   Object.entries(LOOKUP_CONTACT_LABELS).forEach(([k, label]) => {
@@ -136,7 +130,6 @@ function lkMediaHtml(album) {
 function renderLookupResult(data) {
   const el = $("lookupResult");
   const album = data?.album || {};
-  const id = lkIdText(album.id);
   const tags = (Array.isArray(album.serviceTags) ? album.serviceTags : []).filter(Boolean);
   const loc = [album.province, album.city, album.area].filter(Boolean).join(" ");
   const tagLabel = Number(data?.priceTag) === 1 ? "中圈" : "大圈";
@@ -168,7 +161,6 @@ function renderLookupResult(data) {
 
   el.innerHTML = `<div class="lookup-result">
     <div class="lk-head">
-      <button type="button" class="lk-id" id="lkCopyId" title="点击复制编号">${esc(id)}</button>
       <span class="lk-name">${esc(album.name || "未命名")}</span>
       <span class="lk-tag${Number(data?.priceTag) === 1 ? "" : " dq"}">${esc(tagLabel)}</span>
       ${album.isVerify ? `<span class="lk-tag dq">已认证</span>` : ""}
@@ -180,9 +172,6 @@ function renderLookupResult(data) {
     ${lkMediaHtml(album)}
     <details class="lk-raw"><summary>原始数据 JSON</summary><pre>${esc(JSON.stringify(album, null, 2))}</pre></details>
   </div>`;
-
-  const copyBtn = $("lkCopyId");
-  if (copyBtn) copyBtn.addEventListener("click", () => copyText(id));
 }
 
 function stopViewerMedia() {
@@ -240,6 +229,11 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowRight") stepViewer(1);
 });
 $("lookupResult").addEventListener("click", (e) => {
+  const copyBtn = e.target.closest("[data-copy]");
+  if (copyBtn) {
+    copyText(copyBtn.dataset.copy || "");
+    return;
+  }
   const btn = e.target.closest("[data-viewer-index]");
   if (!btn) return;
   openViewer(Number(btn.dataset.viewerIndex));

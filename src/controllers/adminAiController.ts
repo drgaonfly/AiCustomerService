@@ -338,6 +338,7 @@ function botView(b: any, owner?: any) {
     id: String(b._id),
     telegramId: b.id || null,
     botName: b.botName || '',
+    botLastName: b.botLastName || '',
     userName: b.userName || '',
     remark: b.remark || '',
     message: b.message || '',
@@ -360,7 +361,7 @@ export async function listOnlineBots(_req: Request, res: Response) {
   pruneTracker();
   const bots = await Bot.find({})
     .select(
-      'token botName userName id remark message supportUsername owner isOnline isCreatedByAdmin createdAt',
+      'token botName botLastName userName id remark message supportUsername owner isOnline isCreatedByAdmin createdAt',
     )
     .lean();
 
@@ -483,6 +484,7 @@ export async function createAdminBot(req: Request, res: Response) {
       id: me?.id ? String(me.id) : undefined,
       userName,
       botName: me?.first_name || userName.replace(/^@+/, '') || userName,
+      botLastName: me?.last_name || '',
       message: '找老师',
       isOnline: true,
       isCreatedByAdmin: false,

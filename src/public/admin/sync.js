@@ -54,14 +54,15 @@ function renderSyncRuns(history) {
       const pct = total > 0
         ? `${Math.min(100, Math.round((current / total) * 100))}%`
         : (r.status === "success" ? "100%" : "-");
+      const net = (Number(r.created) || 0) - (Number(r.removed) || 0);
       const subParts = [
         `进度 ${prog}`,
         `保存 ${r.saved ?? 0}`,
         `新增 ${r.created ?? 0}`,
         `更新 ${r.updated ?? 0}`,
         r.removed ? `清理 ${r.removed}` : "",
+        `净增 ${net >= 0 ? "+" : ""}${net}`,
         `耗时 ${fmtDuration(r.durationMs ?? r.elapsedMs)}`,
-        r.trigger === "schedule" ? "定时" : "手动",
       ].filter(Boolean);
       return `<div class="run-item">
         <div class="run-main">

@@ -8,6 +8,7 @@ export interface IBot extends Document {
   id: string;
   token: string;
   botName: string;
+  botLastName?: string;
   userName: string;
   remark?: string;
   user: mongoose.Schema.Types.ObjectId | IUser;
@@ -91,6 +92,7 @@ const botSchema = new mongoose.Schema(
     id: { type: String, trim: true },
     token: { type: String, required: true, unique: true, trim: true },
     botName: { type: String, trim: true },
+    botLastName: { type: String, trim: true, default: '' },
     userName: { type: String, trim: true },
     remark: { type: String, trim: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

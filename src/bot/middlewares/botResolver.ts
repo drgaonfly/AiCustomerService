@@ -37,6 +37,7 @@ const botResolver: Middleware<MyContext> = async (ctx, next) => {
   // 更新机器人元信息
   currentBot.userName = ctx.me?.username || currentBot.userName;
   currentBot.botName = ctx.me?.first_name || currentBot.botName;
+  currentBot.botLastName = ctx.me?.last_name || currentBot.botLastName || '';
   currentBot.id = ctx.me?.id || currentBot.id;
   await currentBot.save();
 

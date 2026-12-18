@@ -1,18 +1,36 @@
 "use strict";
 let botsById = new Map();
 let editingBotId = "";
+let botsData = null;
+
+function botMatchesQuery(b, query) {
+  const q = String(query || "").trim().toLowerCase().replace(/^@+/, "");
+  if (!q) return true;
+  const fields = [b.userName, b.botName, b.botLastName].map((v) =>
+    String(v || "").trim().toLowerCase().replace(/^@+/, ""),
+  );
+  const fullName = [b.botName, b.botLastName].filter(Boolean).join(" ").trim().toLowerCase();
+  return fields.some((f) => f && f.includes(q)) || (fullName && fullName.includes(q));
+}
 
 function renderBots(data) {
+  botsData = data || {};
   const total = data.total ?? (Array.isArray(data.bots) ? data.bots.length : 0);
   const enabledCount = data.enabledCount ?? data.onlineCount ?? 0;
   $("botStats").innerHTML =
     `<span class="stat">机器人总数<b>${total}</b></span>` +
     `<span class="stat">已启用<b>${enabledCount}</b></span>` +
     `<span class="stat">最近活跃<b>${data.activeCount ?? 0}</b></span>`;
-  const list = Array.isArray(data.bots) ? data.bots : [];
-  botsById = new Map(list.map((b) => [String(b.id), b]));
-  if (!list.length) {
+  const all = Array.isArray(data.bots) ? data.bots : [];
+  const query = $("botSearch") ? $("botSearch").value : "";
+  const list = all.filter((b) => botMatchesQuery(b, query));
+  botsById = new Map(all.map((b) => [String(b.id), b]));
+  if (!all.length) {
     $("botList").innerHTML = `<div class="empty">暂无机器人</div>`;
+    return;
+  }
+  if (!list.length) {
+    $("botList").innerHTML = `<div class="empty">未找到匹配「${esc(String(query).trim())}」的机器人</div>`;
     return;
   }
   $("botList").innerHTML = list
@@ -177,6 +195,11 @@ async function runBotAction(id, action) {
 }
 
 $("refreshBots").addEventListener("click", loadBots);
+if ($("botSearch")) {
+  $("botSearch").addEventListener("input", () => {
+    if (botsData) renderBots(botsData);
+  });
+}
 $("addBot").addEventListener("click", addBot);
 $("toggleNewBotToken").addEventListener("click", () => {
   const input = $("newBotToken");

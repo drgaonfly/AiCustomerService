@@ -228,3 +228,5 @@
   .lk-copy-field:hover { border-color: rgba(233,184,114,.55); }
   .lk-copy-field:active { transform: scale(.99); }
   .lk-copy-hint { float: right; font-size: 11px; color: var(--gold); opacity: .75; }
+  .user-item .u-bot { color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 138px; }
+  .user-item .umeta { min-width: 0; }

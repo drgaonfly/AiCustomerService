@@ -26,11 +26,24 @@ function fmtChatTime(iso) {
 function msgUserMatches(u, query) {
   const q = String(query || "").trim().toLowerCase().replace(/^@+/, "");
   if (!q) return true;
-  const fields = [u.displayName, u.userName, u.firstName, u.lastName, u.telegramUserId].map((v) =>
-    String(v || "").trim().toLowerCase().replace(/^@+/, ""),
-  );
+  const fields = [
+    u.displayName,
+    u.userName,
+    u.firstName,
+    u.lastName,
+    u.telegramUserId,
+    u.botName,
+    u.botUserName,
+  ].map((v) => String(v || "").trim().toLowerCase().replace(/^@+/, ""));
   const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ").trim().toLowerCase();
   return fields.some((f) => f && f.includes(q)) || (fullName && fullName.includes(q));
+}
+
+function msgBotLabel(u) {
+  const handle = String(u.botUserName || "").trim().replace(/^@+/, "");
+  if (handle) return `🤖 @${handle}`;
+  if (u.botName) return `🤖 ${u.botName}`;
+  return "🤖 未知机器人";
 }
 
 function renderMessageUsers() {
@@ -47,11 +60,12 @@ function renderMessageUsers() {
   }
   list.innerHTML = filtered
     .map((u) => {
-      const active = u.telegramUserId === selectedUserId ? " active" : "";
-      const sub = u.userName ? `ID ${esc(u.telegramUserId)}` : "";
-      return `<button type="button" class="user-item${active}" data-uid="${esc(u.telegramUserId)}">
+      const active = u.conversationId === selectedUserId ? " active" : "";
+      const botLabel = msgBotLabel(u);
+      return `<button type="button" class="user-item${active}" data-uid="${esc(u.conversationId)}" title="${esc(botLabel)} · ID ${esc(u.telegramUserId)}">
         <div class="uname">${esc(u.displayName)}</div>
-        <div class="umeta"><span>${sub || `ID ${esc(u.telegramUserId)}`}</span><span>${u.total} 条 · ${esc(fmtChatTime(u.lastAt))}</span></div>
+        <div class="umeta"><span class="u-bot">${esc(botLabel)}</span><span>${u.total} 条 · ${esc(fmtChatTime(u.lastAt))}</span></div>
+        <div class="umeta"><span>ID ${esc(u.telegramUserId)}</span></div>
       </button>`;
     })
     .join("");
@@ -59,7 +73,7 @@ function renderMessageUsers() {
 
 function renderChatView() {
   const view = $("chatView");
-  const user = msgUsers.find((u) => u.telegramUserId === selectedUserId);
+  const user = msgUsers.find((u) => u.conversationId === selectedUserId);
   if (!user) {
     view.innerHTML = `<div class="empty">选择左侧用户查看对话</div>`;
     return;
@@ -89,11 +103,12 @@ function renderChatView() {
 
 function renderMessages(data) {
   msgUsers = Array.isArray(data.users) ? data.users : [];
-  if (!msgUsers.some((u) => u.telegramUserId === selectedUserId)) {
-    selectedUserId = msgUsers.length ? msgUsers[0].telegramUserId : "";
+  if (!msgUsers.some((u) => u.conversationId === selectedUserId)) {
+    selectedUserId = msgUsers.length ? msgUsers[0].conversationId : "";
   }
   $("msgStats").innerHTML =
-    `<span class="stat">用户<b>${data.totalUsers ?? msgUsers.length}</b></span>` +
+    `<span class="stat">用户<b>${data.totalUsers ?? 0}</b></span>` +
+    `<span class="stat">会话<b>${data.totalConversations ?? msgUsers.length}</b></span>` +
     `<span class="stat">最近消息<b>${data.totalMessages ?? 0}</b></span>`;
   renderMessageUsers();
   renderChatView();

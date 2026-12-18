@@ -202,23 +202,32 @@ export async function listChatMessages(req: Request, res: Response) {
   for (const d of docs as any[]) {
     const uid = String(d.telegramUserId || '').trim();
     if (!uid) continue;
-    let user = userMap.get(uid);
+    const botUserName = String(d.botUserName || '').trim();
+    const botName = String(d.botName || '').trim();
+    const botKey = botUserName || botName || 'unknown';
+    const conversationId = `${uid}|${botKey}`;
+    let user = userMap.get(conversationId);
     if (!user) {
       user = {
+        conversationId,
         telegramUserId: uid,
         userName: '',
         firstName: '',
         lastName: '',
         displayName: '',
+        botName: '',
+        botUserName: '',
         lastAt: d.createdAt,
         total: 0,
         messages: [],
       };
-      userMap.set(uid, user);
+      userMap.set(conversationId, user);
     }
     if (!user.userName && d.userName) user.userName = String(d.userName);
     if (!user.firstName && d.firstName) user.firstName = String(d.firstName);
     if (!user.lastName && d.lastName) user.lastName = String(d.lastName);
+    if (!user.botUserName && botUserName) user.botUserName = botUserName;
+    if (!user.botName && botName) user.botName = botName;
     user.total += 1;
     user.messages.push({
       id: String(d._id),
@@ -226,8 +235,8 @@ export async function listChatMessages(req: Request, res: Response) {
       kind: d.kind || 'text',
       content: d.content,
       createdAt: d.createdAt,
-      botName: d.botName || '',
-      botUserName: d.botUserName || '',
+      botName,
+      botUserName,
     });
   }
 
@@ -251,10 +260,12 @@ export async function listChatMessages(req: Request, res: Response) {
         new Date(b.lastAt || 0).getTime() - new Date(a.lastAt || 0).getTime(),
     );
 
+  const uniqueUsers = new Set(users.map((u: any) => u.telegramUserId)).size;
   res.json({
     success: true,
     data: {
-      totalUsers: users.length,
+      totalUsers: uniqueUsers,
+      totalConversations: users.length,
       totalMessages: docs.length,
       users,
     },

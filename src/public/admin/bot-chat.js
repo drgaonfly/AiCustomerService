@@ -34,6 +34,39 @@ function chatFmtTime(iso) {
   return `${d.getMonth() + 1}-${pad(d.getDate())} ${hm}`;
 }
 
+function chatUserFullName(u) {
+  return [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim();
+}
+
+function chatUserDisplayName(u) {
+  return chatUserFullName(u) || u?.displayName || (u?.userName ? `@${u.userName}` : `用户 ${u?.telegramUserId || ""}`);
+}
+
+let chatToastTimer;
+function chatToast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(chatToastTimer);
+  chatToastTimer = setTimeout(() => el.classList.remove("show"), 1600);
+}
+
+async function chatCopyText(text) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  chatToast(`已复制 ${text}`);
+}
+
 function chatUserMatches(u, query) {
   const q = String(query || "").trim().toLowerCase().replace(/^@+/, "");
   if (!q) return true;
@@ -60,7 +93,8 @@ function renderChatUserList() {
     .map((u) => {
       const active = u.telegramUserId === chatSelectedUid ? " active" : "";
       return `<button type="button" class="user-item${active}" data-uid="${chatEsc(u.telegramUserId)}">
-        <div class="uname">${chatEsc(u.displayName || `用户 ${u.telegramUserId}`)}</div>
+        <div class="uname">${chatEsc(chatUserDisplayName(u))}</div>
+        ${u.userName ? `<div class="u-sub">@${chatEsc(u.userName)}</div>` : ""}
         <div class="u-preview">${chatEsc(u.lastContent || "")}</div>
         <div class="umeta"><span>ID ${chatEsc(u.telegramUserId)}</span><span>${u.total} 条 · ${chatEsc(chatFmtTime(u.lastAt))}</span></div>
       </button>`;
@@ -74,25 +108,48 @@ function renderChatMessages(messages) {
     view.innerHTML = `<div class="empty">选择左侧用户查看对话</div>`;
     return;
   }
-  if (!messages.length) {
-    view.innerHTML = `<div class="empty">暂无消息</div>`;
-    return;
+  const user = chatUsers.find((u) => String(u.telegramUserId) === String(chatSelectedUid));
+  const name = chatUserDisplayName(user || { telegramUserId: chatSelectedUid });
+  const uname = String(user?.userName || "").trim().replace(/^@+/, "");
+  const initial = (user?.firstName || name || "?").slice(0, 1).toUpperCase();
+  const avatarUrl = `/api/admin/ai/bots/${encodeURIComponent(CHAT_BOT_ID)}/chat/avatar?userId=${encodeURIComponent(chatSelectedUid)}`;
+  const head = `<div class="conv-head">
+    <div class="conv-avatar" id="convAvatar">
+      <span class="conv-initial">${chatEsc(initial)}</span>
+      <img id="convAvatarImg" alt="" />
+    </div>
+    <div class="conv-info">
+      <div class="conv-name">${chatEsc(name)}</div>
+      <div class="conv-sub">
+        ${uname ? `<button type="button" class="conv-username" data-copy="@${chatEsc(uname)}" title="点击复制 @${chatEsc(uname)}">@${chatEsc(uname)}</button>` : ""}
+        <span class="conv-id">ID ${chatEsc(chatSelectedUid)}</span>
+      </div>
+    </div>
+  </div>`;
+  const body = !messages.length
+    ? `<div class="empty">暂无消息</div>`
+    : messages
+        .map((m) => {
+          const side = m.direction === "bot" ? "bot" : "user";
+          const who = side === "bot" ? "Bot" : "用户";
+          const kindLabel = CHAT_KIND_LABELS[m.kind] || m.kind || "文本";
+          return `<div class="msg-row ${side}">
+            <div class="msg-meta">
+              <span>${who}</span>
+              <span class="msg-kind">${chatEsc(kindLabel)}</span>
+              <span>${chatEsc(chatFmtTime(m.createdAt))}</span>
+            </div>
+            <div class="msg-bubble">${chatEsc(m.content)}</div>
+          </div>`;
+        })
+        .join("");
+  view.innerHTML = head + body;
+  const img = document.getElementById("convAvatarImg");
+  if (img) {
+    img.onload = () => document.getElementById("convAvatar")?.classList.add("has-img");
+    img.onerror = () => img.remove();
+    img.src = avatarUrl;
   }
-  view.innerHTML = messages
-    .map((m) => {
-      const side = m.direction === "bot" ? "bot" : "user";
-      const who = side === "bot" ? "Bot" : "用户";
-      const kindLabel = CHAT_KIND_LABELS[m.kind] || m.kind || "文本";
-      return `<div class="msg-row ${side}">
-        <div class="msg-meta">
-          <span>${who}</span>
-          <span class="msg-kind">${chatEsc(kindLabel)}</span>
-          <span>${chatEsc(chatFmtTime(m.createdAt))}</span>
-        </div>
-        <div class="msg-bubble">${chatEsc(m.content)}</div>
-      </div>`;
-    })
-    .join("");
   view.scrollTop = view.scrollHeight;
 }
 
@@ -171,6 +228,11 @@ document.getElementById("chatUserList").addEventListener("click", (e) => {
   chatSelectedUid = item.dataset.uid || "";
   renderChatUserList();
   loadChatMessages();
+});
+document.getElementById("chatView").addEventListener("click", (e) => {
+  const copyEl = e.target.closest("[data-copy]");
+  if (!copyEl) return;
+  chatCopyText(copyEl.dataset.copy || "");
 });
 document.getElementById("chatUserSearch").addEventListener("input", () => {
   renderChatUsers();

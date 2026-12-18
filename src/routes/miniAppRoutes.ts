@@ -9,6 +9,7 @@ import {
   getPublicConfig,
   getOwnerChatUsers,
   getOwnerChatMessages,
+  getOwnerChatAvatar,
   getOwnerKnowledge,
   updateOwnerKnowledge,
 } from '../controllers/miniAppController';
@@ -23,6 +24,7 @@ router.get('/auto-replies', getAutoReplies);
 router.post('/auto-replies', saveAutoReplies);
 router.get('/chat/users', getOwnerChatUsers);
 router.get('/chat/messages', getOwnerChatMessages);
+router.get('/chat/avatar', getOwnerChatAvatar);
 router.get('/knowledge', getOwnerKnowledge);
 router.put('/knowledge', updateOwnerKnowledge);
 

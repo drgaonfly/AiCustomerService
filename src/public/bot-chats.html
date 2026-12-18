@@ -30,6 +30,34 @@
     .u-meta { font-size: 12px; color: var(--tg-theme-hint-color, #888); margin-top: 4px; }
 
     .msg-list { display: flex; flex-direction: column; gap: 10px; }
+    .conv-head {
+      position: sticky; top: 0; z-index: 9;
+      display: flex; align-items: center; gap: 10px;
+      margin: 0 -14px 12px;
+      padding: 10px 14px;
+      background: var(--tg-theme-bg-color, #fff);
+      border-bottom: 1px solid rgba(127,127,127,.18);
+    }
+    .conv-avatar {
+      width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+      background: var(--tg-theme-secondary-bg-color, #f0f0f0);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 600;
+      color: var(--tg-theme-text-color, #000);
+    }
+    .conv-avatar img { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .conv-avatar.has-img img { display: block; }
+    .conv-avatar.has-img .conv-initial { display: none; }
+    .conv-info { min-width: 0; flex: 1; }
+    .conv-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .conv-sub { display: flex; align-items: center; gap: 8px; margin-top: 1px; font-size: 12px; color: var(--tg-theme-hint-color, #888); min-width: 0; }
+    .conv-username {
+      border: none; background: transparent; padding: 0; font: inherit; font-size: 12px;
+      color: var(--tg-theme-link-color, #2481cc); cursor: pointer;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .conv-id { font-size: 12px; white-space: nowrap; }
+    .u-sub { font-size: 12px; color: var(--tg-theme-link-color, #2481cc); margin-top: 2px; }
     .msg-row { display: flex; flex-direction: column; max-width: 82%; }
     .msg-row.user { align-self: flex-start; align-items: flex-start; }
     .msg-row.bot { align-self: flex-end; align-items: flex-end; }
@@ -50,12 +78,21 @@
     }
 
     .empty { text-align: center; color: var(--tg-theme-hint-color, #999); padding: 40px 0; font-size: 14px; line-height: 1.6; }
+    .toast {
+      position: fixed; bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(0,0,0,.78); color: #fff;
+      padding: 9px 18px; border-radius: 20px; font-size: 13px;
+      opacity: 0; transition: all .25s; pointer-events: none; white-space: nowrap; z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
   <div class="page" id="pageContent">
     <div class="empty">加载中…</div>
   </div>
+  <div class="toast" id="toast"></div>
 
   <script>
     const tg = window.Telegram.WebApp;
@@ -107,6 +144,39 @@
       document.getElementById('pageContent').innerHTML = `<div class="empty">${esc(message)}</div>`;
     }
 
+    function userFullName(u) {
+      return [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
+    }
+
+    function userDisplayName(u) {
+      return userFullName(u) || u?.displayName || (u?.userName ? `@${u.userName}` : `用户 ${u?.telegramUserId || ''}`);
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+    }
+
+    async function copyText(text) {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast('已复制');
+    }
+
     function renderUserList() {
       state.activeUser = null;
       setTitle('聊天记录');
@@ -117,20 +187,62 @@
       }
       document.getElementById('pageContent').innerHTML = users.map((u) => `
         <button type="button" class="user-item" data-uid="${esc(u.telegramUserId)}">
-          <div class="u-name">${esc(u.displayName || ('用户 ' + u.telegramUserId))}</div>
+          <div class="u-name">${esc(userDisplayName(u))}</div>
+          ${u.userName ? `<div class="u-sub">@${esc(u.userName)}</div>` : ''}
           <div class="u-preview">${esc(u.lastContent || '')}</div>
           <div class="u-meta">${u.total || 0} 条 · ${esc(fmtTime(u.lastAt))} · ID ${esc(u.telegramUserId)}</div>
         </button>
       `).join('');
     }
 
+    async function loadAvatar(userId) {
+      const box = document.getElementById('convAvatar');
+      if (!box) return;
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/mini-app/chat/avatar?userId=${encodeURIComponent(userId)}`,
+          { headers: HEADERS },
+        );
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (String(state.activeUser?.telegramUserId || '') !== String(userId)) return;
+        const img = box.querySelector('img');
+        if (!img) return;
+        img.onload = () => {
+          box.classList.add('has-img');
+          if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+        };
+        img.src = URL.createObjectURL(blob);
+      } catch {}
+    }
+
     function renderConversation(messages) {
+      const user = state.activeUser;
+      const name = user ? userDisplayName(user) : '';
+      const uname = String(user?.userName || '').trim().replace(/^@+/, '');
+      const initial = (user?.firstName || name || '?').slice(0, 1).toUpperCase();
+      const head = user
+        ? `<div class="conv-head">
+            <div class="conv-avatar" id="convAvatar">
+              <span class="conv-initial">${esc(initial)}</span>
+              <img alt="" />
+            </div>
+            <div class="conv-info">
+              <div class="conv-name">${esc(name)}</div>
+              <div class="conv-sub">
+                ${uname ? `<button type="button" class="conv-username" data-copy="@${esc(uname)}" title="点击复制 @${esc(uname)}">@${esc(uname)}</button>` : ''}
+                <span class="conv-id">ID ${esc(user.telegramUserId)}</span>
+              </div>
+            </div>
+          </div>`
+        : '';
+      if (user) loadAvatar(user.telegramUserId);
       if (!messages.length) {
-        document.getElementById('pageContent').innerHTML = '<div class="empty">暂无消息</div>';
+        document.getElementById('pageContent').innerHTML = head + '<div class="empty">暂无消息</div>';
         return;
       }
       document.getElementById('pageContent').innerHTML =
-        '<div class="msg-list">' + messages.map((m) => {
+        head + '<div class="msg-list">' + messages.map((m) => {
           const side = m.direction === 'bot' ? 'bot' : 'user';
           const who = side === 'bot' ? 'Bot' : '用户';
           const kind = KIND_LABELS[m.kind] || m.kind || '文本';
@@ -160,7 +272,7 @@
       const user = state.users.find((u) => String(u.telegramUserId) === String(userId));
       if (!user) return;
       state.activeUser = user;
-      setTitle(user.displayName || `用户 ${user.telegramUserId}`);
+      setTitle(userDisplayName(user));
       renderLoading();
       try {
         const res = await fetch(
@@ -184,6 +296,11 @@
     }
 
     document.getElementById('pageContent').addEventListener('click', (e) => {
+      const copyEl = e.target.closest('[data-copy]');
+      if (copyEl) {
+        copyText(copyEl.dataset.copy || '');
+        return;
+      }
       const item = e.target.closest('.user-item');
       if (!item) return;
       openUser(item.dataset.uid || '');

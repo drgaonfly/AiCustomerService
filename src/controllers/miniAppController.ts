@@ -8,6 +8,7 @@ import BotUser from '../models/botUser';
 import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
 import PrivateKnowledge from '../models/privateKnowledge';
+import { fetchTelegramUserAvatar } from '../services/telegramAvatarService';
 import { formatBasePrice, toSupportUrl } from '../services/supportService';
 import createDebug from 'debug';
 
@@ -416,9 +417,9 @@ export const getOwnerChatUsers = async (req: Request, res: Response) => {
           .filter(Boolean)
           .join(' ')
           .trim();
-        u.displayName = u.userName
-          ? `@${u.userName}`
-          : fullName || `用户 ${u.telegramUserId}`;
+        u.displayName =
+          fullName ||
+          (u.userName ? `@${u.userName}` : `用户 ${u.telegramUserId}`);
         return u;
       })
       .sort(
@@ -471,6 +472,32 @@ export const getOwnerChatMessages = async (req: Request, res: Response) => {
 };
 
 const MAX_PRIVATE_KNOWLEDGE_CHARS = 50_000;
+
+export const getOwnerChatAvatar = async (req: Request, res: Response) => {
+  try {
+    const auth = await authenticateOwnerBot(req);
+    if (!auth.ok) {
+      return res
+        .status(auth.status || 401)
+        .json({ message: auth.message || '无权限' });
+    }
+    const userId = String(req.query.userId || '').trim();
+    if (!/^\d+$/.test(userId)) {
+      return res.status(400).json({ message: '用户 ID 无效' });
+    }
+    const img = await fetchTelegramUserAvatar(
+      String(auth.bot?.token || ''),
+      String(auth.bot?._id || ''),
+      userId,
+    );
+    if (!img) return res.status(404).end();
+    res.setHeader('Content-Type', img.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.send(img.buffer);
+  } catch {
+    return res.status(404).end();
+  }
+};
 
 export const getOwnerKnowledge = async (req: Request, res: Response) => {
   try {

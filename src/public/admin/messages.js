@@ -64,6 +64,7 @@ function renderMessageUsers() {
       const botLabel = msgBotLabel(u);
       return `<button type="button" class="user-item${active}" data-uid="${esc(u.conversationId)}" title="${esc(botLabel)} · ID ${esc(u.telegramUserId)}">
         <div class="uname">${esc(u.displayName)}</div>
+        ${u.userName ? `<div class="u-sub">@${esc(u.userName)}</div>` : ""}
         <div class="umeta"><span class="u-bot">${esc(botLabel)}</span><span>${u.total} 条 · ${esc(fmtChatTime(u.lastAt))}</span></div>
         <div class="umeta"><span>ID ${esc(u.telegramUserId)}</span></div>
       </button>`;
@@ -78,11 +79,21 @@ function renderChatView() {
     view.innerHTML = `<div class="empty">选择左侧用户查看对话</div>`;
     return;
   }
+  const uname = String(user.userName || "").trim().replace(/^@+/, "");
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
+  const head = `<div class="chat-user-head">
+    <div class="chat-user-name">${esc(fullName || user.displayName)}</div>
+    <div class="chat-user-sub">
+      ${uname ? `<button type="button" class="chat-user-uname" data-copy="@${esc(uname)}" title="点击复制 @${esc(uname)}">@${esc(uname)}</button>` : ""}
+      <span>ID ${esc(user.telegramUserId)}</span>
+      <span>${esc(msgBotLabel(user))}</span>
+    </div>
+  </div>`;
   if (!user.messages.length) {
-    view.innerHTML = `<div class="empty">暂无消息</div>`;
+    view.innerHTML = head + `<div class="empty">暂无消息</div>`;
     return;
   }
-  view.innerHTML = user.messages
+  view.innerHTML = head + user.messages
     .map((m) => {
       const side = m.direction === "bot" ? "bot" : "user";
       const who = side === "bot" ? "Bot" : "用户";
@@ -135,6 +146,11 @@ $("userList").addEventListener("click", (e) => {
   renderChatView();
 });
 $("refreshMessages").addEventListener("click", loadMessages);
+$("chatView").addEventListener("click", (e) => {
+  const copyEl = e.target.closest("[data-copy]");
+  if (!copyEl) return;
+  copyText(copyEl.dataset.copy || "");
+});
 if ($("msgSearch")) {
   $("msgSearch").addEventListener("input", () => {
     const query = $("msgSearch").value;

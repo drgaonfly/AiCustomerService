@@ -21,6 +21,7 @@ import { getUserByUsername } from '../bot/commands/user/operator/add';
 import { createBotSession } from '../bot/services/gramClient';
 import HuiyanAlbum from '../models/huiyanAlbum';
 import { withHuiyanLocalMedia } from '../services/huiyanMediaService';
+import { fetchTelegramUserAvatar } from '../services/telegramAvatarService';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -245,9 +246,9 @@ export async function listChatMessages(req: Request, res: Response) {
         .filter(Boolean)
         .join(' ')
         .trim();
-      u.displayName = u.userName
-        ? `@${u.userName}`
-        : fullName || `用户 ${u.telegramUserId}`;
+      u.displayName =
+        fullName ||
+        (u.userName ? `@${u.userName}` : `用户 ${u.telegramUserId}`);
       u.lastAt = u.messages.length
         ? u.messages[u.messages.length - 1].createdAt
         : u.lastAt;
@@ -334,9 +335,9 @@ export async function getAdminBotChatUsers(req: Request, res: Response) {
           .filter(Boolean)
           .join(' ')
           .trim();
-        u.displayName = u.userName
-          ? `@${u.userName}`
-          : fullName || `用户 ${u.telegramUserId}`;
+        u.displayName =
+          fullName ||
+          (u.userName ? `@${u.userName}` : `用户 ${u.telegramUserId}`);
         return u;
       })
       .sort(
@@ -398,6 +399,40 @@ export async function getAdminBotChatMessages(req: Request, res: Response) {
       success: false,
       message: `加载聊天记录失败：${err?.message || err}`,
     });
+  }
+}
+
+export async function getAdminBotChatAvatar(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!isValidObjectId(id)) {
+      res.status(400).json({ success: false, message: '机器人 ID 无效' });
+      return;
+    }
+    const bot: any = await Bot.findById(id).select('token').lean();
+    if (!bot) {
+      res.status(404).json({ success: false, message: '机器人不存在' });
+      return;
+    }
+    const userId = String(req.query.userId || '').trim();
+    if (!/^\d+$/.test(userId)) {
+      res.status(400).json({ success: false, message: '用户 ID 无效' });
+      return;
+    }
+    const img = await fetchTelegramUserAvatar(
+      String(bot.token || ''),
+      String(bot._id),
+      userId,
+    );
+    if (!img) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', img.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(img.buffer);
+  } catch {
+    res.status(404).end();
   }
 }
 

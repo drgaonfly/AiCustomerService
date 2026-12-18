@@ -51,6 +51,25 @@
 
     .hint { font-size: 12px; color: var(--tg-theme-hint-color, #888); margin-top: 6px; line-height: 1.5; }
 
+    /* ── 开关 ── */
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .switch-row .switch-text { flex: 1; min-width: 0; }
+    .switch-row .card-title { margin-bottom: 3px; }
+    .switch-row .card-desc { margin-bottom: 0; }
+    .switch { position: relative; width: 46px; height: 26px; flex: 0 0 auto; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch .slider {
+      position: absolute; inset: 0; cursor: pointer; border-radius: 26px;
+      background: var(--tg-theme-hint-color, #bbb); transition: background .2s;
+    }
+    .switch .slider::before {
+      content: ""; position: absolute; left: 3px; bottom: 3px;
+      width: 20px; height: 20px; border-radius: 50%; background: #fff;
+      transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+    }
+    .switch input:checked + .slider { background: var(--tg-theme-button-color, #2481cc); }
+    .switch input:checked + .slider::before { transform: translateX(20px); }
+
     /* ── 按钮 ── */
     .btn {
       display: inline-flex; align-items: center; gap: 6px;
@@ -163,6 +182,19 @@
     <input type="text" id="support-input" placeholder="@kefu001" autocomplete="off" />
     <div class="hint">Telegram @username；客户 /start 时「联系客服」按钮跳转到这个账号，留空沿用全局配置</div>
   </div>
+
+  <div class="card">
+    <div class="switch-row">
+      <div class="switch-text">
+        <div class="card-title">记录聊天</div>
+        <div class="card-desc">开启后会记录机器人与用户的对话，关闭后不再记录新消息</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="chat-log-input" />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
 </div>
 
 <!-- 已移除自动回复，统一由 AI 回复 -->
@@ -179,7 +211,7 @@
   const API_BASE = window.location.origin;
 
   // ── 数据 ──────────────────────────────────────────────
-  let config = { message: '', medias: [], supportUsername: '' };
+  let config = { message: '', medias: [], supportUsername: '', chatLogEnabled: true };
 
   const goBack = () => {
     location.href = `/mini-app/huiyan.html?botId=${encodeURIComponent(BOT_ID)}`;
@@ -201,6 +233,7 @@
       config.message    = data.message    || '';
       config.medias     = data.medias     || [];
       config.supportUsername = data.supportUsername || '';
+      config.chatLogEnabled = data.chatLogEnabled !== false;
       renderAll();
       tg.MainButton.setText('💾 保存').show().onClick(save);
     } catch (e) {
@@ -212,6 +245,7 @@
   async function save() {
     config.message = document.getElementById('message-input').value.trim();
     config.supportUsername = document.getElementById('support-input').value.trim();
+    config.chatLogEnabled = document.getElementById('chat-log-input').checked;
     tg.MainButton.showProgress();
     try {
       const res = await fetch(`${API_BASE}/api/mini-app/config`, {
@@ -236,6 +270,7 @@
   function renderAll() {
     document.getElementById('message-input').value = config.message || '';
     document.getElementById('support-input').value = config.supportUsername || '';
+    document.getElementById('chat-log-input').checked = config.chatLogEnabled !== false;
     renderMedias();
   }
 

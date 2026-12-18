@@ -9,6 +9,7 @@ import AiConfig from '../models/aiConfig';
 import BotChatMessage from '../models/botChatMessage';
 import PrivateKnowledge from '../models/privateKnowledge';
 import { fetchTelegramUserAvatar } from '../services/telegramAvatarService';
+import { setBotChatLogEnabledCache } from '../bot/middlewares/botChatLog';
 import { formatBasePrice, toSupportUrl } from '../services/supportService';
 import createDebug from 'debug';
 
@@ -98,7 +99,9 @@ export const getConfig = async (req: Request, res: Response) => {
   }
 
   const bot = await Bot.findById(botId)
-    .select('token message medias buttons autoReplies owner supportUsername')
+    .select(
+      'token message medias buttons autoReplies owner supportUsername chatLogEnabled',
+    )
     .lean();
   if (!bot) return res.status(404).json({ message: '机器人不存在' });
 
@@ -121,6 +124,7 @@ export const getConfig = async (req: Request, res: Response) => {
     buttons: bot.buttons || [],
     autoReplies: bot.autoReplies || [],
     supportUsername: bot.supportUsername || '',
+    chatLogEnabled: bot.chatLogEnabled !== false,
   });
 };
 
@@ -147,7 +151,14 @@ export const saveConfig = async (req: Request, res: Response) => {
     return res.status(403).json({ message: '无权限' });
   }
 
-  const { message, medias, buttons, autoReplies, supportUsername } = req.body;
+  const {
+    message,
+    medias,
+    buttons,
+    autoReplies,
+    supportUsername,
+    chatLogEnabled,
+  } = req.body;
 
   const updateData: any = {};
   if (message !== undefined) updateData.message = message;
@@ -157,8 +168,14 @@ export const saveConfig = async (req: Request, res: Response) => {
   if (supportUsername !== undefined) {
     updateData.supportUsername = String(supportUsername || '').trim();
   }
+  if (typeof chatLogEnabled === 'boolean') {
+    updateData.chatLogEnabled = chatLogEnabled;
+  }
 
   await Bot.findByIdAndUpdate(botId, updateData);
+  if (typeof chatLogEnabled === 'boolean') {
+    setBotChatLogEnabledCache(String(bot.token || ''), chatLogEnabled);
+  }
 
   debug('saveConfig botId=%s', botId);
   return res.json({ success: true });
@@ -353,7 +370,7 @@ async function authenticateOwnerBot(req: Request): Promise<{
     return { ok: false, status: 400, message: '缺少必要参数' };
   }
   const bot = await Bot.findById(botId)
-    .select('token owner userName botName')
+    .select('token owner userName botName chatLogEnabled')
     .lean();
   if (!bot) return { ok: false, status: 404, message: '机器人不存在' };
   const data = verifyInitData(initData, bot.token);

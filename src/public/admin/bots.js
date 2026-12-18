@@ -56,6 +56,7 @@ function renderBots(data) {
         ? (b.lastSeenAt ? `最近活跃 ${fmtTime(b.lastSeenAt)}` : "暂无新消息")
         : "已停止接收消息";
       const restartLabel = enabled ? "重启" : "启用";
+      const chatLogEnabled = b.chatLogEnabled !== false;
       return `<div class="bot">
         <button type="button" class="avatar"${handle ? ` data-copy="${esc(handle)}" title="点击复制 ${esc(handle)}"` : ' title="无 username"'}>${esc(title.slice(0, 1).toUpperCase())}</button>
         <div class="info">
@@ -75,6 +76,11 @@ function renderBots(data) {
             <button type="button" data-action="edit" data-id="${esc(b.id)}">编辑</button>
             <button type="button" data-action="knowledge" data-id="${esc(b.id)}">知识库</button>
             <button type="button" data-action="chat" data-id="${esc(b.id)}">聊天记录</button>
+            <label class="bot-log-switch" title="开启后会记录该机器人与用户的对话，关闭后不再记录新消息">
+              <input type="checkbox" data-action="chat-log" data-id="${esc(b.id)}"${chatLogEnabled ? " checked" : ""} />
+              <span class="track"></span>
+              <span>记录</span>
+            </label>
             <button type="button" data-action="restart" data-id="${esc(b.id)}">${restartLabel}</button>
             ${enabled ? `<button type="button" class="danger" data-action="stop" data-id="${esc(b.id)}">停用</button>` : ""}
             <button type="button" class="danger" data-action="delete" data-id="${esc(b.id)}">删除</button>
@@ -312,6 +318,30 @@ $("botList").addEventListener("click", (e) => {
     return;
   }
   runBotAction(id, action);
+});
+$("botList").addEventListener("change", async (e) => {
+  const input = e.target.closest('input[data-action="chat-log"]');
+  if (!input) return;
+  const id = input.dataset.id || "";
+  const next = Boolean(input.checked);
+  input.disabled = true;
+  try {
+    const res = await fetch(`/api/admin/ai/bots/${encodeURIComponent(id)}/chat/log`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
+    const bot = botsById.get(String(id));
+    if (bot) bot.chatLogEnabled = next;
+    toast(next ? "已开启记录对话" : "已关闭记录对话");
+  } catch (err) {
+    input.checked = !next;
+    toast(err?.message || "保存设置失败");
+  } finally {
+    input.disabled = false;
+  }
 });
 $("botEditModal").addEventListener("click", (e) => {
   if (e.target.closest("[data-edit-close]")) closeBotEditModal();

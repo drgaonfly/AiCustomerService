@@ -13,6 +13,7 @@ import {
   getAdminBotChatUsers,
   getAdminBotChatMessages,
   getAdminBotChatAvatar,
+  updateAdminBotChatLog,
   getAdminBotKnowledge,
   updateAdminBotKnowledge,
   lookupHuiyanAlbum,
@@ -39,6 +40,7 @@ router.delete('/bots/:id', deleteAdminBot);
 router.get('/bots/:id/chat/users', getAdminBotChatUsers);
 router.get('/bots/:id/chat/messages', getAdminBotChatMessages);
 router.get('/bots/:id/chat/avatar', getAdminBotChatAvatar);
+router.put('/bots/:id/chat/log', updateAdminBotChatLog);
 router.get('/bots/:id/knowledge', getAdminBotKnowledge);
 router.put('/bots/:id/knowledge', updateAdminBotKnowledge);
 router.get('/models', listModels);

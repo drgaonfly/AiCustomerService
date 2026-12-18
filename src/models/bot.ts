@@ -55,6 +55,9 @@ export interface IBot extends Document {
   /** 是否启用话题模式双向通信（owner 手动开关） */
   isTopicModeEnabled?: boolean;
 
+  /** 是否记录该机器人与用户的对话 */
+  chatLogEnabled?: boolean;
+
   /** 话题模式试用期开始时间（每个 bot 独立计算，创建时自动赋值） */
   topicTrialStartedAt?: Date;
 
@@ -99,6 +102,7 @@ const botSchema = new mongoose.Schema(
     botUser: { type: mongoose.Schema.Types.ObjectId, ref: 'BotUser' },
     message: { type: String, trim: true },
     supportUsername: { type: String, trim: true, default: '' },
+    chatLogEnabled: { type: Boolean, default: true },
     isOnline: { type: Boolean, default: true },
     botUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'BotUser' }],
     owner: {

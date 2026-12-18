@@ -22,6 +22,7 @@ import { createBotSession } from '../bot/services/gramClient';
 import HuiyanAlbum from '../models/huiyanAlbum';
 import { withHuiyanLocalMedia } from '../services/huiyanMediaService';
 import { fetchTelegramUserAvatar } from '../services/telegramAvatarService';
+import { setBotChatLogEnabledCache } from '../bot/middlewares/botChatLog';
 
 function readKnowledgeFile(): string {
   const file = path.join(process.cwd(), 'src', 'bot', 'ai', 'knowledge.md');
@@ -285,7 +286,9 @@ async function loadAdminBotForChat(
 ): Promise<{ ok: boolean; bot?: any; status?: number; message?: string }> {
   if (!isValidObjectId(id))
     return { ok: false, status: 400, message: '机器人 ID 无效' };
-  const bot: any = await Bot.findById(id).select('_id botName userName').lean();
+  const bot: any = await Bot.findById(id)
+    .select('_id botName userName chatLogEnabled token')
+    .lean();
   if (!bot) return { ok: false, status: 404, message: '机器人不存在' };
   return { ok: true, bot };
 }
@@ -351,6 +354,7 @@ export async function getAdminBotChatUsers(req: Request, res: Response) {
           id: String(bot._id),
           botName: bot.botName || '',
           userName: bot.userName || '',
+          chatLogEnabled: bot.chatLogEnabled !== false,
         },
         totalUsers: users.length,
         totalMessages: docs.length,
@@ -433,6 +437,35 @@ export async function getAdminBotChatAvatar(req: Request, res: Response) {
     res.send(img.buffer);
   } catch {
     res.status(404).end();
+  }
+}
+
+export async function updateAdminBotChatLog(req: Request, res: Response) {
+  try {
+    const found = await loadAdminBotForChat(String(req.params.id || '').trim());
+    if (!found.ok) {
+      res
+        .status(found.status || 400)
+        .json({ success: false, message: found.message || '机器人不存在' });
+      return;
+    }
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== 'boolean') {
+      res.status(400).json({ success: false, message: 'enabled 必须为布尔值' });
+      return;
+    }
+    const bot = found.bot;
+    await Bot.updateOne(
+      { _id: bot._id },
+      { $set: { chatLogEnabled: enabled } },
+    );
+    setBotChatLogEnabledCache(String(bot.token || ''), enabled);
+    res.json({ success: true, data: { enabled } });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `保存设置失败：${err?.message || err}`,
+    });
   }
 }
 
@@ -587,6 +620,7 @@ function botView(b: any, owner?: any) {
     owner: ownerView(owner),
     tokenMasked: maskToken(b.token || ''),
     isCreatedByAdmin: Boolean(b.isCreatedByAdmin),
+    chatLogEnabled: b.chatLogEnabled !== false,
     enabled,
     online: enabled,
     mode: presence.mode,
@@ -602,7 +636,7 @@ export async function listOnlineBots(_req: Request, res: Response) {
   pruneTracker();
   const bots = await Bot.find({})
     .select(
-      'token botName botLastName userName id remark message supportUsername owner isOnline isCreatedByAdmin createdAt',
+      'token botName botLastName userName id remark message supportUsername chatLogEnabled owner isOnline isCreatedByAdmin createdAt',
     )
     .lean();
 

@@ -1,9 +1,36 @@
 import { Bot, Middleware } from 'grammy';
 import createDebug from 'debug';
 import BotChatMessage from '../../models/botChatMessage';
+import BotModel from '../../models/bot';
 import { MyContext } from '../types';
 
 const debug = createDebug('bot:chatlog');
+
+const botChatLogEnabledCache = new Map<string, boolean>();
+
+export function setBotChatLogEnabledCache(token: string, enabled: boolean) {
+  const key = String(token || '').trim();
+  if (!key) return;
+  botChatLogEnabledCache.set(key, enabled !== false);
+}
+
+async function isBotChatLogEnabledByToken(token: string): Promise<boolean> {
+  const key = String(token || '').trim();
+  if (!key) return true;
+  if (botChatLogEnabledCache.has(key)) {
+    return botChatLogEnabledCache.get(key) !== false;
+  }
+  try {
+    const bot: any = await BotModel.findOne({ token: key })
+      .select('chatLogEnabled')
+      .lean();
+    const enabled = bot ? bot.chatLogEnabled !== false : true;
+    botChatLogEnabledCache.set(key, enabled);
+    return enabled;
+  } catch {
+    return true;
+  }
+}
 
 export interface LogBotChatInput {
   bot?: any;
@@ -48,8 +75,10 @@ function stripTags(text: string): string {
 
 const botChatLogMiddleware: Middleware<MyContext> = async (ctx, next) => {
   try {
+    const logEnabled = ctx.currentBot?.chatLogEnabled !== false;
+    setBotChatLogEnabledCache(ctx.api.token || '', logEnabled);
     const msg = ctx.message;
-    if (ctx.chat?.type === 'private' && ctx.from && msg) {
+    if (logEnabled && ctx.chat?.type === 'private' && ctx.from && msg) {
       let content = '';
       let kind = 'text';
       if (typeof msg.text === 'string' && msg.text.trim()) {
@@ -164,7 +193,13 @@ export function attachOutgoingChatLogger(bot: Bot<any>): void {
       if (SEND_METHODS.has(method) && payload && typeof payload === 'object') {
         const chatId = (payload as any).chat_id;
         if (chatId !== undefined && Number(chatId) > 0) {
-          const extracted = extractOutgoing(method, payload as any);
+          const botToken = String(
+            (bot as any)?.token || (bot as any)?.api?.token || '',
+          );
+          const logEnabled = await isBotChatLogEnabledByToken(botToken);
+          const extracted = logEnabled
+            ? extractOutgoing(method, payload as any)
+            : null;
           if (extracted) {
             const info: any = (bot as any).botInfo || {};
             void logBotChat({

@@ -345,50 +345,26 @@ export const getPublicConfig = async (req: Request, res: Response) => {
     const db: any = await AiConfig.findOne({ key: 'default' }).lean();
     const rawBotId = req.headers['x-bot-id'] || req.query.botId;
     const botId = typeof rawBotId === 'string' ? rawBotId.trim() : '';
-    let supportUsername = db?.supportUsername;
-    let ownerName = '';
-    let ownerUrl = '';
-    if (botId && /^[a-f0-9]{24}$/i.test(botId)) {
-      const bot: any = await Bot.findById(botId)
-        .select('supportUsername owner')
-        .lean();
-      const botSupport = String(bot?.supportUsername || '').trim();
-      if (botSupport) supportUsername = botSupport;
-      if (bot?.owner) {
-        const owner: any = await BotUser.findById(bot.owner)
-          .select('id userName firstName lastName')
-          .lean();
-        if (owner) {
-          const username = String(owner.userName || '')
-            .trim()
-            .replace(/^@+/, '');
-          const fullName = [owner.firstName, owner.lastName]
-            .filter(Boolean)
-            .join(' ')
-            .trim();
-          ownerName =
-            (username ? `@${username}` : '') ||
-            fullName ||
-            String(owner.id || '').trim();
-          if (username) ownerUrl = `https://t.me/${username}`;
-          else if (owner.id)
-            ownerUrl = `tg://user?id=${encodeURIComponent(String(owner.id))}`;
-        }
-      }
-    }
+    const bot: any = /^[a-f0-9]{24}$/i.test(botId)
+      ? await Bot.findById(botId).select('supportUsername').lean()
+      : null;
+    const supportUsername = String(bot?.supportUsername || '').trim();
     return res.json({
       success: true,
       data: {
         basePriceText: formatBasePrice(db?.basePrice),
+        supportUsername,
         supportUrl: toSupportUrl(supportUsername),
-        ownerName,
-        ownerUrl,
       },
     });
   } catch {
     return res.json({
       success: true,
-      data: { basePriceText: '', supportUrl: '', ownerName: '', ownerUrl: '' },
+      data: {
+        basePriceText: '',
+        supportUsername: '',
+        supportUrl: '',
+      },
     });
   }
 };

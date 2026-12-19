@@ -4,7 +4,7 @@ import { MyContext } from '../types';
 import { AiEntryQuery, chatWithAi, isAiEnabled } from '../services/aiService';
 import { mediaSource } from '../utils/mediaSource';
 import { isHuiyanLocalMediaUrl } from '../../services/huiyanMediaService';
-import { getSupportUrl } from '../../services/supportService';
+import { toSupportUrl } from '../../services/supportService';
 
 const debug = createDebug('bot:ai');
 
@@ -363,6 +363,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       {
         shownAlbumIds,
         botId: ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
+        supportUsername: (ctx.currentBot as any)?.supportUsername,
         onSearchStart: async (leadText?: string) => {
           debug('AI 准备查询并发送等待话术 user=%d', userId);
           if (waitingSent) return;
@@ -381,7 +382,7 @@ const aiReply: Middleware<MyContext> = async (ctx, next) => {
       ? albumKeyboard(
           entryQuery,
           ctx.currentBot?._id ? String(ctx.currentBot._id) : undefined,
-          await getSupportUrl((ctx.currentBot as any)?.supportUsername),
+          toSupportUrl((ctx.currentBot as any)?.supportUsername),
         )
       : undefined;
 

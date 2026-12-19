@@ -8,7 +8,6 @@ export interface IAiConfig extends Document {
   baseUrl?: string;
   aiModel?: string;
   knowledge?: string;
-  supportUsername?: string;
   basePrice?: string;
   updatedAt?: Date;
 }
@@ -22,7 +21,6 @@ const aiConfigSchema = new Schema<IAiConfig>(
     baseUrl: { type: String, trim: true },
     aiModel: { type: String, trim: true },
     knowledge: { type: String },
-    supportUsername: { type: String, trim: true },
     basePrice: { type: String, trim: true },
   },
   { timestamps: true },

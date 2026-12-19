@@ -84,7 +84,6 @@ function buildConfigView(db: any) {
     model,
     knowledge,
     knowledgeFromDb: Boolean(dbKnowledge),
-    supportUsername: String(db?.supportUsername || '').trim(),
     updatedAt: db?.updatedAt || null,
   };
 }
@@ -112,9 +111,6 @@ export async function saveAiConfig(req: Request, res: Response) {
   if (typeof body.model === 'string') doc.aiModel = body.model.trim();
   if (typeof body.knowledge === 'string') {
     doc.knowledge = body.knowledge.trim() === '' ? '' : body.knowledge;
-  }
-  if (typeof body.supportUsername === 'string') {
-    doc.supportUsername = body.supportUsername.trim();
   }
 
   await doc.save();

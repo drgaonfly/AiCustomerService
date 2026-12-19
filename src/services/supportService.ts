@@ -12,19 +12,6 @@ export function toSupportUrl(raw: unknown): string {
   return handle ? `https://t.me/${handle}` : '';
 }
 
-export async function getSupportUrl(raw?: unknown): Promise<string> {
-  if (raw !== undefined) {
-    const v = String(raw ?? '').trim();
-    if (v) return toSupportUrl(v);
-  }
-  try {
-    const db: any = await AiConfig.findOne({ key: 'default' }).lean();
-    return toSupportUrl(db?.supportUsername);
-  } catch {
-    return '';
-  }
-}
-
 export function formatBasePrice(raw: unknown): string {
   const v = String(raw || '').trim();
   if (!v) return '';

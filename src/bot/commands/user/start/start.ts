@@ -4,7 +4,7 @@ import { startClientAndGetSession } from '../../../services/gramClient';
 import { isTopicSubscriptionActive } from '../../../middlewares/checkTopicSubscription';
 import { htmlToTelegramHtml } from '../../../../utils/handleHtmlToTelegramHtml';
 import { replaceVariables } from '../conversations/editMessage';
-import { getSupportUrl } from '../../../../services/supportService';
+import { toSupportUrl } from '../../../../services/supportService';
 import createDebug from 'debug';
 
 const startCommand = new Composer<MyContext>();
@@ -82,9 +82,7 @@ startCommand.command('start', async (ctx) => {
     return;
   }
 
-  const supportUrl = await getSupportUrl(
-    (ctx.currentBot as any)?.supportUsername,
-  );
+  const supportUrl = toSupportUrl((ctx.currentBot as any)?.supportUsername);
 
   // Owner start：直接返回配置菜单
   if (ctx.currentBot?.owner?.toString() === String(ctx.currentBotUser._id)) {

@@ -261,8 +261,8 @@
   .section { padding: 0 16px 16px; }
   .sheet-h { font-size: 12.5px; font-weight: 600; letter-spacing: .5px; color: var(--muted); margin: 4px 0 10px; }
   .contact { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; width: 100%; text-align: left; font: inherit; color: inherit; }
-  .contact-link { cursor: pointer; }
-  .contact-link:active { opacity: .85; }
+  .contact[data-support-link] { cursor: pointer; }
+  .contact[data-support-link]:active { opacity: .85; }
   .contact-label { color: var(--muted); font-size: 13px; min-width: 58px; }
   .contact-val { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
   .contact-arrow { color: var(--muted); font-size: 18px; line-height: 1; }
@@ -350,7 +350,7 @@
         <button type="button" class="gal-nav next" id="galNext" aria-label="下一个" hidden>›</button>
       </div>
       <div class="info" id="sheetInfo"></div>
-      <div class="section">
+      <div class="section" id="contactsSection" hidden>
         <h3 class="sheet-h">联系方式</h3>
         <div id="sheetContacts"></div>
       </div>
@@ -379,9 +379,8 @@ const PAGE_SIZE = 12;
 const MINI_BOT_ID = (new URLSearchParams(location.search).get("botId") || "").trim();
 
 let isOwner = false;
+let supportUsername = "";
 let supportUrl = "";
-let ownerName = "";
-let ownerUrl = "";
 let items = [];
 let total = 0;
 let pages = 1;
@@ -568,7 +567,7 @@ function cardHtml(it, i) {
     </div>
     <div class="card-foot">
       <button type="button" class="btn" data-open="${i}">详情</button>
-      <button type="button" class="btn gold" data-contact>联系客服</button>
+      ${supportUrl ? `<button type="button" class="btn gold" data-contact>联系客服</button>` : ""}
     </div>
   </article>`;
 }
@@ -591,10 +590,8 @@ function infoHtml(it) {
 }
 
 function contactsHtml() {
-  if (!ownerName) return `<div class="muted">暂未提供联系方式</div>`;
-  const tag = ownerUrl ? "button" : "div";
-  const attrs = ownerUrl ? ` type="button" data-owner-link` : "";
-  return `<${tag} class="contact${ownerUrl ? " contact-link" : ""}"${attrs}><span class="contact-label">客服</span><span class="contact-val">${esc(ownerName)}</span>${ownerUrl ? `<span class="contact-arrow">›</span>` : ""}</${tag}>`;
+  if (!supportUsername) return "";
+  return `<div class="contact"${supportUrl ? ` role="button" data-support-link` : ""}><span class="contact-label">客服</span><span class="contact-val">${esc(supportUsername)}</span>${supportUrl ? `<span class="contact-arrow">›</span>` : ""}</div>`;
 }
 
 function descHtml(it) {
@@ -629,7 +626,9 @@ function openSheet(i, toContact = false, startSlide = 0) {
   }
   $("sheetGallery").innerHTML = slides.length ? slides.join("") : `<div class="slide empty-media">暂无照片</div>`;
   $("sheetInfo").innerHTML = infoHtml(it);
-  $("sheetContacts").innerHTML = contactsHtml();
+  const contacts = contactsHtml();
+  $("sheetContacts").innerHTML = contacts;
+  $("contactsSection").hidden = !contacts;
   const desc = descHtml(it);
   $("sheetDesc").innerHTML = desc;
   $("descSection").hidden = !desc;
@@ -754,22 +753,9 @@ async function loadPublicConfig() {
     const res = await fetch("/api/mini-app/public-config", { headers });
     if (!res.ok) return;
     const payload = await res.json();
+    supportUsername = String(payload?.data?.supportUsername || "");
     supportUrl = String(payload?.data?.supportUrl || "");
-    ownerName = String(payload?.data?.ownerName || "");
-    ownerUrl = String(payload?.data?.ownerUrl || "");
   } catch {}
-}
-
-function openOwnerProfile() {
-  if (!ownerUrl) return;
-  try {
-    if (/^https?:\/\//i.test(ownerUrl) && tg?.openTelegramLink) {
-      tg.openTelegramLink(ownerUrl);
-      return;
-    }
-  } catch {}
-  if (/^https?:\/\//i.test(ownerUrl)) window.open(ownerUrl, "_blank");
-  else location.href = ownerUrl;
 }
 
 function openSupportContact() {
@@ -990,7 +976,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   $("sheet").addEventListener("click", async (e) => {
     const cp = e.target.closest("[data-copy]");
     if (cp) { await copyText(cp.dataset.copy); return; }
-    if (e.target.closest("[data-owner-link]")) { openOwnerProfile(); return; }
+    if (e.target.closest("[data-support-link]")) { openSupportContact(); return; }
     if (e.target.closest("[data-close]")) closeSheet();
   });
 

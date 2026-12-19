@@ -41,7 +41,6 @@ interface OpenAiConfig {
   baseUrl: string;
   model: string;
   knowledge: string;
-  supportContactText?: string;
   /** 该模型在 chat/completions 下需要 reasoning_effort: 'none' 才允许工具调用 */
   reasoningNone?: boolean;
   /** 该模型不接受自定义 temperature */
@@ -93,24 +92,11 @@ async function getConfig(): Promise<OpenAiConfig | null> {
     db && typeof db.knowledge === 'string' && db.knowledge.trim() !== ''
       ? db.knowledge.trim()
       : loadKnowledgeFile();
-  const supportRaw = String(db?.supportUsername || '').trim();
-  let supportContactText = '';
-  if (supportRaw) {
-    const handle = supportRaw
-      .replace(/^@+/, '')
-      .replace(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\//i, '')
-      .replace(/^@+/, '')
-      .replace(/\/+$/, '')
-      .trim();
-    supportContactText =
-      handle && !/\s/.test(handle) ? `@${handle}` : supportRaw;
-  }
   return {
     apiKey,
     baseUrl,
     model,
     knowledge,
-    ...(supportContactText ? { supportContactText } : {}),
   };
 }
 
@@ -779,6 +765,19 @@ export interface ChatWithAiOptions {
   onSearchStart?: (leadText?: string) => void | Promise<void>;
   shownAlbumIds?: string[];
   botId?: string;
+  supportUsername?: string;
+}
+
+function formatSupportContact(raw?: string): string {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v) || /^tg:\/\//i.test(v)) return v;
+  const handle = v
+    .replace(/^@+/, '')
+    .replace(/^(?:t\.me|telegram\.me)\//i, '')
+    .replace(/^@+/, '')
+    .trim();
+  return handle ? `@${handle}` : '';
 }
 
 export async function chatWithAi(
@@ -788,6 +787,7 @@ export async function chatWithAi(
 ): Promise<AiReplyResult> {
   const cfg = await getConfig();
   if (!cfg) throw new Error('AI 客服未启用或未配置 API Key');
+  const supportContactText = formatSupportContact(options?.supportUsername);
 
   let privateKnowledge = '';
   if (options?.botId) {
@@ -970,7 +970,7 @@ export async function chatWithAi(
 
   const systemPrompt = buildSystemPrompt(
     cfg.knowledge,
-    cfg.supportContactText,
+    supportContactText,
     privateKnowledge,
   );
 

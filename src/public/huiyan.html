@@ -81,12 +81,35 @@
   .cover {
     display: block; position: relative; width: 100%; padding: 0; margin: 0; border: 0; cursor: pointer;
     aspect-ratio: 3 / 4; background: linear-gradient(135deg, #202a37, #12161d 65%); text-align: left;
+    overflow: hidden;
+  }
+  .cover-media { position: absolute; inset: 0; display: block; }
+  .cover-media img, .cover-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover-media video { pointer-events: none; }
+  .cover-media .cover-play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.5); color: #fff; font-size: 20px; padding-left: 4px;
   }
   .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .cover img.broken { opacity: 0; }
   .cover::after {
     content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
     background: linear-gradient(180deg, transparent, rgba(0,0,0,.8)); pointer-events: none;
+  }
+  .cover-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 4;
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.52); color: #fff;
+    font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center;
+    padding: 0 0 2px; cursor: pointer; backdrop-filter: blur(6px);
+  }
+  .cover-nav.prev { left: 8px; }
+  .cover-nav.next { right: 8px; }
+  .cover-pos {
+    position: absolute; top: 38px; right: 10px; z-index: 3;
+    font-size: 11px; line-height: 1; color: #dfe6ef;
+    background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 999px; backdrop-filter: blur(6px);
   }
   .badge-row { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 2; }
   .badge {
@@ -237,9 +260,12 @@
 
   .section { padding: 0 16px 16px; }
   .sheet-h { font-size: 12.5px; font-weight: 600; letter-spacing: .5px; color: var(--muted); margin: 4px 0 10px; }
-  .contact { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .contact { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; width: 100%; text-align: left; font: inherit; color: inherit; }
+  .contact-link { cursor: pointer; }
+  .contact-link:active { opacity: .85; }
   .contact-label { color: var(--muted); font-size: 13px; min-width: 58px; }
   .contact-val { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+  .contact-arrow { color: var(--muted); font-size: 18px; line-height: 1; }
   .copy {
     border: 1px solid rgba(233,184,114,.4); background: var(--gold-soft); color: var(--gold);
     border-radius: 8px; padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer;
@@ -349,12 +375,13 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const PROVINCES = ["北京","天津","河北","山西","内蒙古","辽宁","吉林","黑龙江","上海","江苏","浙江","安徽","福建","江西","山东","河南","湖北","湖南","广东","广西","海南","重庆","四川","贵州","云南","西藏","陕西","甘肃","青海","宁夏","新疆","香港","澳门","台湾"];
-const CONTACT_LABELS = { wechat: "微信", qq: "QQ", tg: "Telegram", phone: "电话", helper: "客服", cloudChat: "云聊", startChat: "直聊", uu: "UU", other: "其他" };
 const PAGE_SIZE = 12;
 const MINI_BOT_ID = (new URLSearchParams(location.search).get("botId") || "").trim();
 
 let isOwner = false;
 let supportUrl = "";
+let ownerName = "";
+let ownerUrl = "";
 let items = [];
 let total = 0;
 let pages = 1;
@@ -477,6 +504,23 @@ function mainPriceText(it) {
   return Number.isFinite(n) && n > 0 ? `¥${n}` : "";
 }
 
+function allMediaOf(it) {
+  const imgs = imagesOf(it);
+  const vids = videosOf(it);
+  return [
+    ...imgs.map((x, idx) => ({ type: "image", url: x.url, slide: idx })),
+    ...vids.map((x, idx) => ({ type: "video", url: x.url, slide: imgs.length + idx })),
+  ];
+}
+
+function coverMediaHtml(m) {
+  if (!m) return "";
+  if (m.type === "video") {
+    return `<video src="${esc(m.url)}" muted playsinline preload="metadata"></video><span class="cover-play">▶</span>`;
+  }
+  return `<img src="${esc(m.url)}" alt="" loading="lazy" />`;
+}
+
 function cardHtml(it, i) {
   const imgs = imagesOf(it);
   const vids = videosOf(it);
@@ -486,10 +530,7 @@ function cardHtml(it, i) {
   const media = [imgs.length ? `${imgs.length} 图` : "", vids.length ? `${vids.length} 视频` : ""].filter(Boolean).join(" · ");
   const name = it.name ? String(it.name) : "未命名";
 
-  const allMedia = [
-    ...imgs.map((x, idx) => ({ type: "image", url: x.url, slide: idx })),
-    ...vids.map((x, idx) => ({ type: "video", url: x.url, slide: imgs.length + idx })),
-  ];
+  const allMedia = allMediaOf(it);
   const MAX_THUMBS = 5;
   const chosen = allMedia.slice(0, MAX_THUMBS);
   // 视频都排在图片后面，被截断时用第一个视频替换末尾缩略图，保证视频入口可见
@@ -505,13 +546,14 @@ function cardHtml(it, i) {
 
   return `
   <article class="card">
-    <button type="button" class="cover" data-open="${i}">
-      ${imgs[0] ? `<img src="${esc(imgs[0].url)}" alt="" loading="lazy" />` : ""}
+    <button type="button" class="cover" data-open="${i}" data-slide="0">
+      <span class="cover-media">${coverMediaHtml(allMedia[0])}</span>
       <span class="badge-row">
         ${it.isVerify ? `<span class="badge">已认证</span>` : ""}
         ${it.isTop ? `<span class="badge">置顶</span>` : ""}
       </span>
       ${media ? `<span class="media-count">${esc(media)}</span>` : ""}
+      ${allMedia.length > 1 ? `<span class="cover-nav prev" data-media-nav="-1" role="button" aria-label="上一个媒体">‹</span><span class="cover-nav next" data-media-nav="1" role="button" aria-label="下一个媒体">›</span><span class="cover-pos">1/${allMedia.length}</span>` : ""}
       <span class="cover-name">${esc(name)}</span>
     </button>
     ${strip ? `<div class="media-strip">${strip}</div>` : ""}
@@ -548,27 +590,11 @@ function infoHtml(it) {
   return rows.map(([k, v]) => `<div class="info-row"><div class="info-k">${k}</div><div class="info-v">${v}</div></div>`).join("");
 }
 
-function contactsHtml(it) {
-  const c = it.contact;
-  if (!c || typeof c !== "object" || Array.isArray(c)) return `<div class="muted">暂未提供联系方式</div>`;
-  const rows = [];
-  const push = (label, value) => {
-    rows.push(`<div class="contact"><span class="contact-label">${esc(label)}</span><span class="contact-val">****</span></div>`);
-  };
-  Object.entries(CONTACT_LABELS).forEach(([k, label]) => {
-    const v = c[k];
-    if (typeof v === "string" || typeof v === "number") {
-      if (String(v).trim() !== "") push(label, String(v).trim());
-    }
-  });
-  Object.keys(c).forEach((k) => {
-    if (k in CONTACT_LABELS) return;
-    const v = c[k];
-    if (typeof v === "string" || typeof v === "number") {
-      if (String(v).trim() !== "") push(k, String(v).trim());
-    }
-  });
-  return rows.length ? rows.join("") : `<div class="muted">暂未提供联系方式</div>`;
+function contactsHtml() {
+  if (!ownerName) return `<div class="muted">暂未提供联系方式</div>`;
+  const tag = ownerUrl ? "button" : "div";
+  const attrs = ownerUrl ? ` type="button" data-owner-link` : "";
+  return `<${tag} class="contact${ownerUrl ? " contact-link" : ""}"${attrs}><span class="contact-label">客服</span><span class="contact-val">${esc(ownerName)}</span>${ownerUrl ? `<span class="contact-arrow">›</span>` : ""}</${tag}>`;
 }
 
 function descHtml(it) {
@@ -603,7 +629,7 @@ function openSheet(i, toContact = false, startSlide = 0) {
   }
   $("sheetGallery").innerHTML = slides.length ? slides.join("") : `<div class="slide empty-media">暂无照片</div>`;
   $("sheetInfo").innerHTML = infoHtml(it);
-  $("sheetContacts").innerHTML = contactsHtml(it);
+  $("sheetContacts").innerHTML = contactsHtml();
   const desc = descHtml(it);
   $("sheetDesc").innerHTML = desc;
   $("descSection").hidden = !desc;
@@ -729,7 +755,21 @@ async function loadPublicConfig() {
     if (!res.ok) return;
     const payload = await res.json();
     supportUrl = String(payload?.data?.supportUrl || "");
+    ownerName = String(payload?.data?.ownerName || "");
+    ownerUrl = String(payload?.data?.ownerUrl || "");
   } catch {}
+}
+
+function openOwnerProfile() {
+  if (!ownerUrl) return;
+  try {
+    if (/^https?:\/\//i.test(ownerUrl) && tg?.openTelegramLink) {
+      tg.openTelegramLink(ownerUrl);
+      return;
+    }
+  } catch {}
+  if (/^https?:\/\//i.test(ownerUrl)) window.open(ownerUrl, "_blank");
+  else location.href = ownerUrl;
 }
 
 function openSupportContact() {
@@ -914,6 +954,26 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
     const cp = e.target.closest("[data-copy]");
     if (cp) { copyText(cp.dataset.copy || ""); return; }
     if (e.target.closest("[data-contact]")) { openSupportContact(); return; }
+    const nav = e.target.closest("[data-media-nav]");
+    if (nav) {
+      e.preventDefault();
+      e.stopPropagation();
+      const cover = nav.closest(".cover");
+      if (!cover) return;
+      const cardIndex = Number(cover.dataset.open);
+      const it = items[cardIndex];
+      const allMedia = it ? allMediaOf(it) : [];
+      if (!allMedia.length) return;
+      const dir = Number(nav.dataset.mediaNav) || 1;
+      const cur = Number(cover.dataset.slide) || 0;
+      const next = (cur + dir + allMedia.length) % allMedia.length;
+      cover.dataset.slide = String(next);
+      const box = cover.querySelector(".cover-media");
+      if (box) box.innerHTML = coverMediaHtml(allMedia[next]);
+      const pos = cover.querySelector(".cover-pos");
+      if (pos) pos.textContent = `${next + 1}/${allMedia.length}`;
+      return;
+    }
     const t = e.target.closest("[data-open]");
     if (!t) return;
     const i = Number(t.dataset.open);
@@ -930,6 +990,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
   $("sheet").addEventListener("click", async (e) => {
     const cp = e.target.closest("[data-copy]");
     if (cp) { await copyText(cp.dataset.copy); return; }
+    if (e.target.closest("[data-owner-link]")) { openOwnerProfile(); return; }
     if (e.target.closest("[data-close]")) closeSheet();
   });
 

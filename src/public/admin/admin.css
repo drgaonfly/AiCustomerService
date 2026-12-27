@@ -161,12 +161,7 @@
   .analytics-tag-row .tag-name { color: var(--muted); }
   .analytics-tag-row .tag-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .analytics-tag-row .tag-val b { color: var(--text); font-size: 14px; margin-right: 4px; }
-  .province-map { width: 100%; height: 640px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
-  @media (max-width: 520px) { .province-map { height: 420px; } }
   .analytics-list { display: flex; flex-direction: column; gap: 8px; }
-  .analytics-list.city-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (max-width: 720px) { .analytics-list.city-list { grid-template-columns: 1fr; } }
-  .more-btn { width: 100%; margin-top: 10px; padding: 8px 12px; font-size: 12.5px; color: var(--gold); border-color: rgba(233,184,114,.3); background: var(--gold-soft); }
   .dist-row { display: grid; grid-template-columns: minmax(72px, 110px) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12.5px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .dist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dist-bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
@@ -247,3 +242,25 @@
   .lk-copy-hint { float: right; font-size: 11px; color: var(--gold); opacity: .75; }
   .user-item .u-bot { color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 138px; }
   .user-item .umeta { min-width: 0; }
+  .local-account-list { margin: 12px 0 0; }
+  .local-account { cursor: pointer; }
+  .local-account.selected { border-color: var(--gold); background: var(--gold-soft); }
+  .local-account input[type=radio] { accent-color: #c99547; width: 17px; height: 17px; flex: 0 0 auto; }
+  .local-notes { font-size: 12px; color: var(--gold); font-weight: 600; margin-left: 6px; }
+  .region-layout { display: grid; grid-template-columns: minmax(220px, .85fr) minmax(0, 1.35fr); gap: 14px; align-items: start; }
+  @media (max-width: 720px) { .region-layout { grid-template-columns: 1fr; } }
+  .region-col { min-width: 0; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .region-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .region-search { margin-bottom: 10px; }
+  .province-heat-list { display: flex; flex-direction: column; gap: 6px; max-height: 540px; overflow: auto; }
+  .province-heat { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line); font-weight: 600; transition: filter .15s; }
+  .province-heat:hover { filter: brightness(1.08); }
+  .province-heat.active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(233,184,114,.35) inset; }
+  .province-heat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .province-heat-val { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-size: 13px; opacity: .9; }
+  .city-heat-list { display: flex; flex-direction: column; gap: 6px; max-height: 584px; overflow: auto; }
+  .city-row { display: grid; grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 64px; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+  .city-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .city-row .dist-bar { height: 8px; }
+  .city-count { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .city-count b { color: var(--text); font-size: 14px; }

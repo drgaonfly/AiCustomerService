@@ -13,6 +13,7 @@ function switchTab(name) {
   if (name === "bots") loadBots();
   if (name === "sync") loadSync();
   if (name === "analytics") loadAnalytics();
+  if (name === "local-import") loadLocalImport();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -30,4 +31,5 @@ setInterval(() => {
 }, 15000);
 setInterval(() => {
   if (activeTab === "sync") loadSync();
+  if (activeTab === "local-import") pollLocalImportJob();
 }, 2000);

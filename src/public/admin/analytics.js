@@ -1,40 +1,17 @@
 "use strict";
 let provinceRows = [];
 let provinceRowsByTag = {};
-let cityRows = [];
-let cityExpanded = false;
+let citiesByProvince = {};
+let citiesByProvinceByTag = {};
 let analyticsPriceTag = "all";
+let analyticsSelectedProvince = "";
 let analyticsRequestSeq = 0;
-let chinaMapPromise = null;
-let chinaMapNames = {};
-let provinceChart = null;
 
 function fmtRatio(ratio) {
   const n = Number(ratio);
   if (!Number.isFinite(n) || n <= 0) return "0%";
   const pct = n * 100;
   return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
-}
-
-function renderDistList(el, rows) {
-  const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) {
-    el.innerHTML = `<div class="empty">暂无数据</div>`;
-    return;
-  }
-  const max = Math.max(...list.map((r) => Number(r.count) || 0), 1);
-  el.innerHTML = list
-    .map((r) => {
-      const count = Number(r.count) || 0;
-      const width = Math.max(2, Math.round((count / max) * 100));
-      const name = r.name || "";
-      return `<div class="dist-row">
-        <div class="dist-name" title="${esc(name)}">${esc(name)}</div>
-        <div class="dist-bar"><i style="width:${width}%"></i></div>
-        <div class="dist-val"><b>${count}</b>${esc(fmtRatio(r.ratio))}</div>
-      </div>`;
-    })
-    .join("");
 }
 
 function renderAnalyticsPriceTags(items) {
@@ -143,204 +120,107 @@ function renderAnalyticsRuns(runs) {
     .join("");
 }
 
-function renderCityRank() {
-  renderDistList($("analyticsCities"), cityExpanded ? cityRows : cityRows.slice(0, 10));
-  const btn = $("toggleCities");
-  btn.hidden = cityRows.length <= 10;
-  btn.textContent = cityExpanded ? "收起" : `展开全部（${cityRows.length}）`;
+function currentProvinceRows() {
+  if (analyticsPriceTag === "all") return provinceRows;
+  const rows = provinceRowsByTag?.[analyticsPriceTag];
+  return Array.isArray(rows) ? rows : [];
 }
 
-function normalizeProvinceName(name) {
-  return String(name || "")
-    .trim()
-    .replace(/(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/, "");
+function currentCitiesByProvince() {
+  if (analyticsPriceTag === "all") return citiesByProvince || {};
+  return citiesByProvinceByTag?.[analyticsPriceTag] || {};
 }
 
-function ensureChinaMap() {
-  if (typeof echarts === "undefined") {
-    return Promise.reject(new Error("图表库加载失败"));
+function heatRgb(t) {
+  const stops = [
+    [26, 33, 44],
+    [57, 50, 35],
+    [139, 101, 48],
+    [233, 184, 114],
+  ];
+  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = stops[i];
+  const b = stops[i + 1];
+  const rgb = a.map((v, idx) => Math.round(v + (b[idx] - v) * f));
+  return `rgb(${rgb.join(",")})`;
+}
+
+function renderProvinceList() {
+  const el = $("analyticsProvinceList");
+  const rows = currentProvinceRows();
+  if (!rows.length) {
+    el.innerHTML = `<div class="empty">暂无省份数据</div>`;
+    return;
   }
-  if (!chinaMapPromise) {
-    chinaMapPromise = fetch("/admin/vendor/china.json?v=20261217-12")
-      .then((res) => {
-        if (!res.ok) throw new Error("地图数据加载失败");
-        return res.json();
-      })
-      .then((geo) => {
-        geo.features = (geo.features || []).filter((f) => {
-          const props = f?.properties || {};
-          return props.name && props.adchar !== "JD";
-        });
-        geo.features.forEach((f) => {
-          const g = f?.geometry;
-          const name = f?.properties?.name;
-          if (g?.type !== "MultiPolygon") return;
-          if (name === "海南省" || name === "台湾省") {
-            let best = null;
-            let bestArea = -1;
-            g.coordinates.forEach((poly) => {
-              let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
-              const walk = (pt) => {
-                if (typeof pt[0] === "number") {
-                  mnx = Math.min(mnx, pt[0]);
-                  mxx = Math.max(mxx, pt[0]);
-                  mny = Math.min(mny, pt[1]);
-                  mxy = Math.max(mxy, pt[1]);
-                } else {
-                  pt.forEach(walk);
-                }
-              };
-              walk(poly);
-              const area = (mxx - mnx) * (mxy - mny);
-              if (area > bestArea) {
-                bestArea = area;
-                best = poly;
-              }
-            });
-            g.coordinates = best ? [best] : [];
-            return;
-          }
-          g.coordinates = g.coordinates.filter((poly) => {
-            let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
-            const walk = (pt) => {
-              if (typeof pt[0] === "number") {
-                mnx = Math.min(mnx, pt[0]);
-                mxx = Math.max(mxx, pt[0]);
-                mny = Math.min(mny, pt[1]);
-                mxy = Math.max(mxy, pt[1]);
-              } else {
-                pt.forEach(walk);
-              }
-            };
-            walk(poly);
-            const area = (mxx - mnx) * (mxy - mny);
-            return !(mxy < 21.6 && area < 1);
-          });
-        });
-        chinaMapNames = {};
-        (geo.features || []).forEach((f) => {
-          const full = f?.properties?.name;
-          if (full) chinaMapNames[normalizeProvinceName(full)] = full;
-        });
-        echarts.registerMap("china", geo);
-        return geo;
-      })
-      .catch((err) => {
-        chinaMapPromise = null;
-        throw err;
-      });
+  const keyword = ($("analyticsProvinceSearch").value || "").trim().toLowerCase();
+  const filtered = keyword
+    ? rows.filter((r) =>
+        String(r.province || "").toLowerCase().includes(keyword),
+      )
+    : rows;
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty">未找到匹配省份</div>`;
+    return;
   }
-  return chinaMapPromise;
+  const max = Math.max(...rows.map((r) => Number(r.count) || 0), 1);
+  const logMax = Math.log1p(max);
+  el.innerHTML = filtered
+    .map((r) => {
+      const name = String(r.province || "未知");
+      const count = Number(r.count) || 0;
+      const t = logMax > 0 ? Math.log1p(count) / logMax : 0;
+      const bg = heatRgb(t);
+      const color = t > 0.82 ? "#241a08" : "#e8edf4";
+      const active = name === analyticsSelectedProvince ? " active" : "";
+      return `<button type="button" class="province-heat${active}" data-province="${esc(name)}" style="background:${bg};color:${color}" title="${esc(name)}：${count} albums">
+        <span class="province-heat-name">${esc(name)}</span>
+        <span class="province-heat-val">${count}</span>
+      </button>`;
+    })
+    .join("");
 }
 
-function buildProvinceMapData() {
-  const values = new Map();
-  currentProvinceRows().forEach((p) => {
-    const full = chinaMapNames[normalizeProvinceName(p.province)];
-    if (!full) return;
-    const cur = values.get(full) || { count: 0, ratio: 0 };
-    cur.count += Number(p.count) || 0;
-    cur.ratio += Number(p.ratio) || 0;
-    values.set(full, cur);
-  });
-  return Object.values(chinaMapNames).map((name) => {
-    const item = values.get(name);
-    return {
-      name,
-      value: item ? item.count : 0,
-      ratio: item ? item.ratio : 0,
-    };
-  });
+function renderCityList() {
+  const el = $("analyticsCityList");
+  const title = $("analyticsCityTitle");
+  const meta = $("analyticsCityCount");
+  const province = analyticsSelectedProvince;
+  title.textContent = province ? `${province} · 城市` : "城市";
+  const cityMap = currentCitiesByProvince();
+  const rows = Array.isArray(cityMap[province]) ? cityMap[province] : [];
+  meta.textContent = rows.length ? `${rows.length} 个城市` : "";
+  if (!province) {
+    el.innerHTML = `<div class="empty">请选择左侧省份</div>`;
+    return;
+  }
+  if (!rows.length) {
+    el.innerHTML = `<div class="empty">暂无城市数据</div>`;
+    return;
+  }
+  const max = Math.max(...rows.map((r) => Number(r.count) || 0), 1);
+  el.innerHTML = rows
+    .map((r) => {
+      const name = String(r.city || "未知");
+      const count = Number(r.count) || 0;
+      const width = Math.max(2, Math.round((count / max) * 100));
+      return `<div class="city-row">
+        <div class="city-name" title="${esc(name)}">${esc(name)}</div>
+        <div class="dist-bar"><i style="width:${width}%"></i></div>
+        <div class="city-count"><b>${count}</b></div>
+      </div>`;
+    })
+    .join("");
 }
 
-async function renderProvinceMap() {
-  const el = $("analyticsProvinceMap");
-  if (!el) return;
-  try {
-    await ensureChinaMap();
-    if (!provinceChart) {
-      provinceChart = echarts.init(el);
-      window.addEventListener("resize", () => provinceChart?.resize());
-    }
-    const data = buildProvinceMapData();
-    const max = Math.max(1, ...data.map((d) => d.value));
-    provinceChart.setOption(
-      {
-        tooltip: {
-          trigger: "item",
-          backgroundColor: "#1f2732",
-          borderColor: "#263140",
-          borderWidth: 1,
-          textStyle: { color: "#e8edf4", fontSize: 12 },
-          formatter: (params) => {
-            const val = Number(params.value) || 0;
-            const ratio = Number(params.data?.ratio) || 0;
-            return `${params.name}<br/>数量：${val}（${fmtRatio(ratio)}）`;
-          },
-        },
-        visualMap: {
-          min: 0,
-          max,
-          left: 10,
-          bottom: 8,
-          calculable: false,
-          itemWidth: 10,
-          itemHeight: 70,
-          textStyle: { color: "#8b97a8", fontSize: 11 },
-          inRange: { color: ["#1b2533", "#3a3222", "#8b6530", "#e9b872"] },
-        },
-        series: [
-          {
-            type: "map",
-            map: "china",
-            roam: false,
-            zoom: 1.2,
-            selectedMode: false,
-            label: {
-              show: true,
-              color: "#e8edf4",
-              fontSize: 10,
-              lineHeight: 13,
-              textBorderColor: "#141a22",
-              textBorderWidth: 2,
-              formatter: (params) => {
-                const name = normalizeProvinceName(params.name);
-                const val = Number(params.value) || 0;
-                return val > 0 ? `${name}\n${val}` : name;
-              },
-            },
-            itemStyle: {
-              areaColor: "#1a212c",
-              borderColor: "#2f3d50",
-              borderWidth: 1,
-            },
-            emphasis: {
-              label: {
-                show: true,
-                color: "#fff",
-                fontSize: 10,
-                formatter: (params) => {
-                  const name = normalizeProvinceName(params.name);
-                  const val = Number(params.value) || 0;
-                  return val > 0 ? `${name}\n${val}` : name;
-                },
-              },
-              itemStyle: {
-                areaColor: "#c99547",
-                borderColor: "#f2d49b",
-                borderWidth: 1,
-              },
-            },
-            data,
-          },
-        ],
-      },
-      true,
-    );
-    provinceChart.resize();
-  } catch (err) {
-    el.innerHTML = `<div class="empty">${esc(err?.message || "地图加载失败")}</div>`;
+function renderRegionDistribution() {
+  const rows = currentProvinceRows();
+  if (!rows.some((r) => r.province === analyticsSelectedProvince)) {
+    analyticsSelectedProvince = rows[0]?.province || "";
   }
+  renderProvinceList();
+  renderCityList();
 }
 
 function renderAnalytics(data) {
@@ -356,20 +236,10 @@ function renderAnalytics(data) {
   renderAnalyticsLatest(data.latestRun || null);
   provinceRows = Array.isArray(data.provinces) ? data.provinces : [];
   provinceRowsByTag = data.provincesByTag || {};
-  cityRows = (Array.isArray(data.cities) ? data.cities : []).map((c) => ({
-    name: c.label || c.city,
-    count: c.count,
-    ratio: c.ratio,
-  }));
-  renderCityRank();
-  renderProvinceMap();
+  citiesByProvince = data.citiesByProvince || {};
+  citiesByProvinceByTag = data.citiesByProvinceByTag || {};
+  renderRegionDistribution();
   renderAnalyticsRuns(data.recentRuns || []);
-}
-
-function currentProvinceRows() {
-  if (analyticsPriceTag === "all") return provinceRows;
-  const rows = provinceRowsByTag?.[analyticsPriceTag];
-  return Array.isArray(rows) ? rows : [];
 }
 
 async function loadAnalytics() {
@@ -396,9 +266,15 @@ $("analyticsPriceTagFilter").addEventListener("click", (e) => {
   $("analyticsPriceTagFilter").querySelectorAll("button[data-tag]").forEach((b) => {
     b.classList.toggle("active", b === btn);
   });
-  renderProvinceMap();
+  renderRegionDistribution();
 });
-$("toggleCities").addEventListener("click", () => {
-  cityExpanded = !cityExpanded;
-  renderCityRank();
+$("analyticsProvinceSearch").addEventListener("input", renderProvinceList);
+$("analyticsProvinceList").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-province]");
+  if (!btn) return;
+  const province = btn.dataset.province || "";
+  if (province === analyticsSelectedProvince) return;
+  analyticsSelectedProvince = province;
+  renderProvinceList();
+  renderCityList();
 });

@@ -161,8 +161,12 @@ function sanitizeFileName(
   fallback = 'note',
   maxLen = 40,
 ): string {
-  const cleaned = String(name || '')
-    .replace(/[\x00-\x1f<>:"/\\|?*]/g, '_')
+  const cleaned = Array.from(String(name || ''))
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || '<>:"/\\|?*'.includes(ch) ? '_' : ch;
+    })
+    .join('')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '');
@@ -181,6 +185,7 @@ export function extractNotesFromIsarText(text: string): any[] {
   const marker = '"items":[';
   let searchPos = 0;
 
+  // eslint-disable-next-line no-constant-condition
   while (true) {
     const idx = text.indexOf(marker, searchPos);
     if (idx === -1) break;
@@ -461,7 +466,9 @@ async function runExport(
         let baseName = `file_${i + 1}`;
         try {
           baseName = path.basename(new URL(item.url).pathname) || baseName;
-        } catch {}
+        } catch {
+          // ignore invalid URL
+        }
         const safeName = `${String(i + 1).padStart(2, '0')}_${sanitizeFileName(
           baseName,
           `file_${i + 1}`,

@@ -528,7 +528,6 @@ function cleanContactValue(value: any): string | null {
 }
 
 function buildMergedContact(user: any): Record<string, string | null> {
-  const account = cleanContactValue(user?.account);
   const userPhone = cleanContactValue(user?.phone);
   const email = cleanContactValue(user?.email);
 
@@ -552,12 +551,11 @@ function buildMergedContact(user: any): Record<string, string | null> {
     else textWechat.push(value);
   }
 
-  const wechat = textWechat[0] || account || null;
+  const wechat = textWechat[0] || null;
   const tg = textTg[0] || null;
   const phone = userPhone || textPhone[0] || null;
 
   const extras: string[] = [];
-  if (account && account !== wechat) extras.push(account);
   for (const value of textWechat) {
     if (value !== wechat) extras.push(value);
   }

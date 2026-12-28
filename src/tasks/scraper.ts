@@ -6,24 +6,13 @@ import {
   recoverInterruptedHuiyanSyncRuns,
 } from './cron/huiyanSync';
 import { cleanupExpiredLocalAlbums } from '../services/huiyanLocalImportService';
-import { compressPendingMedia } from '../services/huiyanMediaCompressService';
+import {
+  checkMediaCompressSchedule,
+  recoverInterruptedMediaCompressRuns,
+} from './cron/huiyanMediaCompress';
 import createDebug from 'debug';
 
 const debug = createDebug('cron:scraper');
-
-let mediaCompressing = false;
-
-async function runMediaCompress() {
-  if (mediaCompressing) return;
-  mediaCompressing = true;
-  try {
-    await compressPendingMedia();
-  } catch (err: any) {
-    console.error('[cron] compressPendingMedia 失败:', err?.message || err);
-  } finally {
-    mediaCompressing = false;
-  }
-}
 
 async function runLocalAlbumCleanup() {
   try {
@@ -40,11 +29,11 @@ async function bootstrap() {
   await setupDB();
   await setupRedis();
   await recoverInterruptedHuiyanSyncRuns();
+  await recoverInterruptedMediaCompressRuns();
   debug('[hookup-scraper] 连接成功，启动汇言同步定时任务...');
 
   await runLocalAlbumCleanup();
   cron.schedule('*/10 * * * *', runLocalAlbumCleanup);
-  cron.schedule('5-59/10 * * * *', runMediaCompress);
 
   // 每分钟检查后台配置的每日同步时间（北京时间），到点触发同步
   cron.schedule('* * * * *', async () => {
@@ -54,6 +43,14 @@ async function bootstrap() {
     } catch (err: any) {
       console.error(
         '[cron] checkHuiyanSyncSchedule 失败:',
+        err?.message || err,
+      );
+    }
+    try {
+      await checkMediaCompressSchedule();
+    } catch (err: any) {
+      console.error(
+        '[cron] checkMediaCompressSchedule 失败:',
         err?.message || err,
       );
     }

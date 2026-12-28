@@ -31,6 +31,10 @@ import {
   startLocalImport,
   getLocalImportStatus,
 } from '../controllers/huiyanLocalImportController';
+import {
+  getMediaCompressState,
+  updateMediaCompressConfig,
+} from '../controllers/huiyanMediaCompressController';
 
 const router = express.Router();
 
@@ -59,5 +63,7 @@ router.get('/analytics', getAnalytics);
 router.get('/albums/lookup', lookupHuiyanAlbum);
 router.post('/local-import/import', uploadLocalImportFile, startLocalImport);
 router.get('/local-import/status', getLocalImportStatus);
+router.get('/media-compress', getMediaCompressState);
+router.put('/media-compress/config', updateMediaCompressConfig);
 
 export default router;

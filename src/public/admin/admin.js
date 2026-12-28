@@ -12,6 +12,7 @@ function switchTab(name) {
   if (name === "messages") loadMessages();
   if (name === "bots") loadBots();
   if (name === "sync") loadSync();
+  if (name === "media-compress") loadMediaCompress();
   if (name === "analytics") loadAnalytics();
   if (name === "local-import") loadLocalImport();
 }
@@ -31,5 +32,6 @@ setInterval(() => {
 }, 15000);
 setInterval(() => {
   if (activeTab === "sync") loadSync();
+  if (activeTab === "media-compress") loadMediaCompress();
   if (activeTab === "local-import") pollLocalImportJob();
 }, 2000);

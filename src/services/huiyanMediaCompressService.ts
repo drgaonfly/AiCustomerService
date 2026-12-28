@@ -2,12 +2,19 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import createDebug from 'debug';
 import { execFile, spawnSync } from 'child_process';
 import { promisify } from 'util';
 import sharp from 'sharp';
 import HuiyanMediaCompress from '../models/huiyanMediaCompress';
+import HuiyanMediaCompressRun, {
+  MediaCompressRunStatus,
+  MediaCompressRunTrigger,
+} from '../models/huiyanMediaCompressRun';
+import HuiyanMediaCompressSetting from '../models/huiyanMediaCompressSetting';
 import { HUIYAN_MEDIA_TMP_ROOT } from './huiyanMediaService';
 
+const debug = createDebug('service:media-compress');
 const execFileAsync = promisify(execFile);
 
 const IMAGE_MAX_DIM = 1080;
@@ -16,9 +23,56 @@ const IMAGE_SKIP_MAX_BYTES = 500 * 1024;
 const VIDEO_MAX_DIM = 1280;
 const VIDEO_SKIP_MAX_BYTES = 20 * 1024 * 1024;
 const VIDEO_LIMIT = 50 * 1024 * 1024;
+const DEFAULT_DAILY_TIME = '04:00';
+const PROGRESS_FLUSH_MS = 800;
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.mkv']);
+
+export interface MediaCompressConfig {
+  enabled: boolean;
+  dailyTime: string;
+  updatedAt?: Date | null;
+}
+
+const DEFAULT_MEDIA_COMPRESS_CONFIG: MediaCompressConfig = {
+  enabled: true,
+  dailyTime: DEFAULT_DAILY_TIME,
+};
+
+export async function getMediaCompressSetting(): Promise<MediaCompressConfig> {
+  const doc: any = await HuiyanMediaCompressSetting.findOne({
+    key: 'default',
+  }).lean();
+  if (!doc) return { ...DEFAULT_MEDIA_COMPRESS_CONFIG, updatedAt: null };
+  return {
+    enabled: doc.enabled !== false,
+    dailyTime: doc.dailyTime || DEFAULT_DAILY_TIME,
+    updatedAt: doc.updatedAt || null,
+  };
+}
+
+export async function saveMediaCompressSetting(input: {
+  enabled: boolean;
+  dailyTime: string;
+}): Promise<MediaCompressConfig> {
+  const doc: any = await HuiyanMediaCompressSetting.findOneAndUpdate(
+    { key: 'default' },
+    {
+      $set: {
+        enabled: input.enabled !== false,
+        dailyTime: input.dailyTime || DEFAULT_DAILY_TIME,
+      },
+      $setOnInsert: { key: 'default' },
+    },
+    { new: true, upsert: true, setDefaultsOnInsert: true },
+  ).lean();
+  return {
+    enabled: doc.enabled !== false,
+    dailyTime: doc.dailyTime || DEFAULT_DAILY_TIME,
+    updatedAt: doc.updatedAt || null,
+  };
+}
 
 interface CompressResult {
   savedBytes: number;
@@ -214,199 +268,337 @@ async function compressVideo(
   }
 }
 
-export async function compressPendingMedia(): Promise<{
-  scanned: number;
-  skipped: number;
-  compressed: number;
-  failed: number;
-  savedBytes: number;
-}> {
+async function updateRunSafe(runId: string, patch: any) {
+  try {
+    await HuiyanMediaCompressRun.findByIdAndUpdate(runId, { $set: patch });
+  } catch (err: any) {
+    debug('更新压缩任务进度失败: %s', err?.message || err);
+  }
+}
+
+async function executeCompress(runId: string) {
+  const startedMs = Date.now();
   const rootDir = HUIYAN_MEDIA_TMP_ROOT;
-  const started = Date.now();
-  const summary = {
-    scanned: 0,
-    skipped: 0,
-    compressed: 0,
-    failed: 0,
-    savedBytes: 0,
-  };
-  if (!fs.existsSync(rootDir)) {
-    console.log(`[media-compress] 目录不存在，跳过: ${rootDir}`);
-    return summary;
-  }
-  const ffmpegOk = hasFfmpeg();
-  if (!ffmpegOk) {
-    console.log('[media-compress] 未检测到 ffmpeg，本次只压缩图片');
-  }
+  let total = 0;
+  let current = 0;
+  let compressed = 0;
+  let skipped = 0;
+  let failed = 0;
+  let savedBytes = 0;
+  let lastFlushAt = 0;
 
-  const records = await HuiyanMediaCompress.find().lean();
-  const recordMap = new Map<string, any>();
-  for (const rec of records) recordMap.set(String(rec.path), rec);
-
-  const files: string[] = [];
-  await walkFiles(rootDir, files);
-
-  const ops: any[] = [];
-  const recordOp = (
-    relPath: string,
-    kind: 'image' | 'video',
-    size: number,
-    mtimeMs: number,
-    status: 'compressed' | 'skipped' | 'failed',
-    result?: CompressResult,
-    error = '',
-  ) => {
-    const finalSize = result ? result.finalSize : size;
-    const finalMtime = result ? result.finalMtimeMs : mtimeMs;
-    ops.push({
-      updateOne: {
-        filter: { path: relPath },
-        update: {
-          $set: {
-            kind,
-            size: finalSize,
-            mtimeMs: finalMtime,
-            status,
-            savedBytes: result?.savedBytes || 0,
-            ...(result?.width !== undefined ? { width: result.width } : {}),
-            ...(result?.height !== undefined ? { height: result.height } : {}),
-            error,
-            checkedAt: new Date(),
-          },
-        },
-        upsert: true,
-      },
+  const flush = async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFlushAt < PROGRESS_FLUSH_MS) return;
+    lastFlushAt = now;
+    await updateRunSafe(runId, {
+      total,
+      current,
+      compressed,
+      skipped,
+      failed,
+      savedBytes,
     });
   };
 
-  for (const file of files) {
-    const ext = path.extname(file).toLowerCase();
-    const isImage = IMAGE_EXTS.has(ext);
-    const isVideo = VIDEO_EXTS.has(ext);
-    if (!isImage && !isVideo) continue;
-    const kind: 'image' | 'video' = isImage ? 'image' : 'video';
-    const relPath = path.relative(rootDir, file).split(path.sep).join('/');
-    summary.scanned += 1;
-    let stat: fs.Stats;
-    try {
-      stat = await fsp.stat(file);
-    } catch {
-      continue;
-    }
-    const prev = recordMap.get(relPath);
-    if (
-      prev &&
-      Number(prev.size) === stat.size &&
-      Number(prev.mtimeMs) === stat.mtimeMs
-    ) {
-      summary.skipped += 1;
-      continue;
+  try {
+    if (!fs.existsSync(rootDir)) {
+      console.log(`[media-compress] 目录不存在，跳过: ${rootDir}`);
+      const finishedAt = new Date();
+      await updateRunSafe(runId, {
+        status: 'success' as MediaCompressRunStatus,
+        total: 0,
+        current: 0,
+        compressed: 0,
+        skipped: 0,
+        failed: 0,
+        savedBytes: 0,
+        finishedAt,
+        durationMs: finishedAt.getTime() - startedMs,
+      });
+      return;
     }
 
-    if (isVideo && !ffmpegOk) {
-      summary.skipped += 1;
-      continue;
+    const ffmpegOk = hasFfmpeg();
+    if (!ffmpegOk) {
+      console.log('[media-compress] 未检测到 ffmpeg，本次只压缩图片');
     }
 
-    try {
-      if (isImage) {
-        let meta: sharp.Metadata = {};
-        try {
-          meta = await sharp(file, { failOn: 'none' }).metadata();
-        } catch {}
-        const maxEdge = Math.max(meta.width || 0, meta.height || 0);
-        if (maxEdge <= IMAGE_MAX_DIM && stat.size <= IMAGE_SKIP_MAX_BYTES) {
-          recordOp(relPath, kind, stat.size, stat.mtimeMs, 'skipped', {
-            savedBytes: 0,
-            finalSize: stat.size,
-            finalMtimeMs: stat.mtimeMs,
-            width: meta.width,
-            height: meta.height,
-          });
-          summary.skipped += 1;
-          continue;
-        }
-        const result = await compressImage(file, stat.size, meta);
-        recordOp(
-          relPath,
-          kind,
-          stat.size,
-          stat.mtimeMs,
-          result.savedBytes > 0 ? 'compressed' : 'skipped',
-          result,
-        );
-        if (result.savedBytes > 0) {
-          summary.compressed += 1;
-          summary.savedBytes += result.savedBytes;
-        } else {
-          summary.skipped += 1;
-        }
-      } else {
-        const dims = videoDims(file);
-        const maxEdge = dims ? Math.max(dims.width, dims.height) : 0;
-        if (
-          dims &&
-          maxEdge <= VIDEO_MAX_DIM &&
-          stat.size <= VIDEO_SKIP_MAX_BYTES
-        ) {
-          recordOp(relPath, kind, stat.size, stat.mtimeMs, 'skipped', {
-            savedBytes: 0,
-            finalSize: stat.size,
-            finalMtimeMs: stat.mtimeMs,
-            width: dims.width,
-            height: dims.height,
-          });
-          summary.skipped += 1;
-          continue;
-        }
-        const result = await compressVideo(file, stat.size);
-        recordOp(
-          relPath,
-          kind,
-          stat.size,
-          stat.mtimeMs,
-          result.savedBytes > 0 ? 'compressed' : 'skipped',
-          result,
-        );
-        if (result.savedBytes > 0) {
-          summary.compressed += 1;
-          summary.savedBytes += result.savedBytes;
-        } else {
-          summary.skipped += 1;
-        }
+    const records = await HuiyanMediaCompress.find().lean();
+    const recordMap = new Map<string, any>();
+    for (const rec of records) recordMap.set(String(rec.path), rec);
+
+    const files: string[] = [];
+    await walkFiles(rootDir, files);
+    const mediaFiles = files.filter((file) => {
+      const ext = path.extname(file).toLowerCase();
+      return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext);
+    });
+    total = mediaFiles.length;
+    await flush(true);
+
+    const ops: any[] = [];
+    const recordOp = (
+      relPath: string,
+      kind: 'image' | 'video',
+      size: number,
+      mtimeMs: number,
+      status: 'compressed' | 'skipped' | 'failed',
+      result?: CompressResult,
+      error = '',
+    ) => {
+      const finalSize = result ? result.finalSize : size;
+      const finalMtime = result ? result.finalMtimeMs : mtimeMs;
+      ops.push({
+        updateOne: {
+          filter: { path: relPath },
+          update: {
+            $set: {
+              kind,
+              size: finalSize,
+              mtimeMs: finalMtime,
+              status,
+              savedBytes: result?.savedBytes || 0,
+              ...(result?.width !== undefined ? { width: result.width } : {}),
+              ...(result?.height !== undefined
+                ? { height: result.height }
+                : {}),
+              error,
+              checkedAt: new Date(),
+            },
+          },
+          upsert: true,
+        },
+      });
+    };
+
+    for (const file of mediaFiles) {
+      const ext = path.extname(file).toLowerCase();
+      const isImage = IMAGE_EXTS.has(ext);
+      const kind: 'image' | 'video' = isImage ? 'image' : 'video';
+      const relPath = path.relative(rootDir, file).split(path.sep).join('/');
+      current += 1;
+      let stat: fs.Stats;
+      try {
+        stat = await fsp.stat(file);
+      } catch {
+        skipped += 1;
+        await flush();
+        continue;
       }
-    } catch (err: any) {
-      summary.failed += 1;
-      recordOp(
-        relPath,
-        kind,
-        stat.size,
-        stat.mtimeMs,
-        'failed',
-        undefined,
-        err?.message || String(err),
-      );
-      console.error(
-        `[media-compress] 处理失败 ${relPath}: ${err?.message || err}`,
-      );
+      const prev = recordMap.get(relPath);
+      if (
+        prev &&
+        Number(prev.size) === stat.size &&
+        Number(prev.mtimeMs) === stat.mtimeMs
+      ) {
+        skipped += 1;
+        await flush();
+        continue;
+      }
+
+      if (!isImage && !ffmpegOk) {
+        skipped += 1;
+        await flush();
+        continue;
+      }
+
+      try {
+        if (isImage) {
+          let meta: sharp.Metadata = {};
+          try {
+            meta = await sharp(file, { failOn: 'none' }).metadata();
+          } catch {}
+          const maxEdge = Math.max(meta.width || 0, meta.height || 0);
+          if (maxEdge <= IMAGE_MAX_DIM && stat.size <= IMAGE_SKIP_MAX_BYTES) {
+            recordOp(relPath, kind, stat.size, stat.mtimeMs, 'skipped', {
+              savedBytes: 0,
+              finalSize: stat.size,
+              finalMtimeMs: stat.mtimeMs,
+              width: meta.width,
+              height: meta.height,
+            });
+            skipped += 1;
+            await flush();
+            continue;
+          }
+          const result = await compressImage(file, stat.size, meta);
+          recordOp(
+            relPath,
+            kind,
+            stat.size,
+            stat.mtimeMs,
+            result.savedBytes > 0 ? 'compressed' : 'skipped',
+            result,
+          );
+          if (result.savedBytes > 0) {
+            compressed += 1;
+            savedBytes += result.savedBytes;
+          } else {
+            skipped += 1;
+          }
+          await flush(result.savedBytes > 0);
+        } else {
+          const dims = videoDims(file);
+          const maxEdge = dims ? Math.max(dims.width, dims.height) : 0;
+          if (
+            dims &&
+            maxEdge <= VIDEO_MAX_DIM &&
+            stat.size <= VIDEO_SKIP_MAX_BYTES
+          ) {
+            recordOp(relPath, kind, stat.size, stat.mtimeMs, 'skipped', {
+              savedBytes: 0,
+              finalSize: stat.size,
+              finalMtimeMs: stat.mtimeMs,
+              width: dims.width,
+              height: dims.height,
+            });
+            skipped += 1;
+            await flush();
+            continue;
+          }
+          const result = await compressVideo(file, stat.size);
+          recordOp(
+            relPath,
+            kind,
+            stat.size,
+            stat.mtimeMs,
+            result.savedBytes > 0 ? 'compressed' : 'skipped',
+            result,
+          );
+          if (result.savedBytes > 0) {
+            compressed += 1;
+            savedBytes += result.savedBytes;
+          } else {
+            skipped += 1;
+          }
+          await flush(result.savedBytes > 0);
+        }
+      } catch (err: any) {
+        failed += 1;
+        recordOp(
+          relPath,
+          kind,
+          stat.size,
+          stat.mtimeMs,
+          'failed',
+          undefined,
+          err?.message || String(err),
+        );
+        console.error(
+          `[media-compress] 处理失败 ${relPath}: ${err?.message || err}`,
+        );
+        await flush(true);
+      }
     }
+
+    for (let i = 0; i < ops.length; i += 500) {
+      await HuiyanMediaCompress.bulkWrite(ops.slice(i, i + 500));
+    }
+
+    const finishedAt = new Date();
+    await updateRunSafe(runId, {
+      status: 'success' as MediaCompressRunStatus,
+      total,
+      current,
+      compressed,
+      skipped,
+      failed,
+      savedBytes,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedMs,
+    });
+
+    console.log(
+      `[media-compress] 完成：扫描 ${total} 个媒体，压缩 ${compressed} 个，跳过 ${skipped} 个（已压缩或已达标），失败 ${failed} 个，节省 ${(
+        savedBytes /
+        1024 /
+        1024
+      ).toFixed(1)}MB，耗时 ${((Date.now() - startedMs) / 1000).toFixed(1)}s`,
+    );
+  } catch (err: any) {
+    const finishedAt = new Date();
+    const message = err?.message || String(err);
+    await updateRunSafe(runId, {
+      status: 'failed' as MediaCompressRunStatus,
+      total,
+      current,
+      compressed,
+      skipped,
+      failed,
+      savedBytes,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedMs,
+      error: message,
+    });
+    console.error(`[media-compress] run=${runId} 执行失败:`, message);
+  }
+}
+
+export class MediaCompressBusyError extends Error {
+  constructor(message = '已有媒体压缩任务正在运行') {
+    super(message);
+    this.name = 'MediaCompressBusyError';
+  }
+}
+
+export async function startMediaCompressRun(
+  trigger: MediaCompressRunTrigger,
+  scheduleDate?: string,
+) {
+  if (await HuiyanMediaCompressRun.exists({ status: 'running' })) {
+    throw new MediaCompressBusyError();
   }
 
-  for (let i = 0; i < ops.length; i += 500) {
-    await HuiyanMediaCompress.bulkWrite(ops.slice(i, i + 500));
+  let run: any;
+  try {
+    run = await HuiyanMediaCompressRun.create({
+      trigger,
+      status: 'running',
+      scheduleDate,
+      startedAt: new Date(),
+    });
+  } catch (err: any) {
+    if (err?.code === 11000) throw new MediaCompressBusyError();
+    throw err;
   }
 
-  console.log(
-    `[media-compress] 完成：扫描 ${summary.scanned} 个媒体，新处理 ${
-      summary.compressed
-    } 个，跳过 ${summary.skipped} 个，节省 ${(
-      summary.savedBytes /
-      1024 /
-      1024
-    ).toFixed(1)}MB，失败 ${summary.failed} 个，耗时 ${(
-      (Date.now() - started) /
-      1000
-    ).toFixed(1)}s`,
-  );
-  return summary;
+  const runId = String(run._id);
+  executeCompress(runId).catch((err: any) => {
+    console.error(
+      `[media-compress] run=${runId} 执行异常:`,
+      err?.message || err,
+    );
+  });
+  return run;
+}
+
+export function mediaCompressRunView(run: any) {
+  const startedMs = run?.startedAt
+    ? new Date(run.startedAt).getTime()
+    : Date.now();
+  const finishedMs = run?.finishedAt
+    ? new Date(run.finishedAt).getTime()
+    : Date.now();
+  const elapsedMs = Math.max(0, finishedMs - startedMs);
+  return {
+    id: String(run?._id || ''),
+    trigger: run?.trigger || 'schedule',
+    status: (run?.status || 'running') as MediaCompressRunStatus,
+    scheduleDate: run?.scheduleDate || '',
+    total: Number(run?.total) || 0,
+    current: Number(run?.current) || 0,
+    compressed: Number(run?.compressed) || 0,
+    skipped: Number(run?.skipped) || 0,
+    failed: Number(run?.failed) || 0,
+    savedBytes: Number(run?.savedBytes) || 0,
+    startedAt: run?.startedAt ? new Date(run.startedAt).toISOString() : null,
+    finishedAt: run?.finishedAt ? new Date(run.finishedAt).toISOString() : null,
+    durationMs:
+      run?.durationMs !== undefined && run?.durationMs !== null
+        ? Number(run.durationMs)
+        : elapsedMs,
+    elapsedMs,
+    error: run?.error || '',
+  };
 }

@@ -19,6 +19,7 @@
     <button type="button" class="tab" data-tab="bots">Bot 管理</button>
     <button type="button" class="tab" data-tab="sync">爬取任务</button>
     <button type="button" class="tab" data-tab="local-import">本地导入</button>
+    <button type="button" class="tab" data-tab="media-compress">媒体压缩</button>
     <button type="button" class="tab" data-tab="analytics">数据分析</button>
     <button type="button" class="tab" data-tab="lookup">编号查询</button>
     <button type="button" class="tab" data-tab="messages">聊天消息</button>
@@ -236,6 +237,56 @@
       <div id="lookupResult"></div>
     </section>
   </div>
+  <div id="tab-media-compress" class="tab-panel">
+    <section class="card">
+      <h2>媒体压缩
+        <span class="sync-actions">
+          <span id="mcBadge" class="status">…</span>
+          <button type="button" id="refreshMediaCompress">刷新</button>
+        </span>
+      </h2>
+      <div class="switch-row">
+        <div>
+          <div style="font-weight:600">启用每日定时压缩</div>
+          <div class="hint" style="margin-top:2px">每天在指定时间（北京时间）扫描 tmp 目录下的图片和视频并压缩</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="mcEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="grid2">
+        <div class="row">
+          <label class="f" for="mcDailyTime">每天开始时间（北京时间）</label>
+          <input type="time" id="mcDailyTime" />
+        </div>
+      </div>
+      <div class="hint" style="line-height:1.6">图片最长边压到 1080（≤500KB 且尺寸达标则跳过），视频压到 720P（≤20MB 且尺寸达标则跳过）；已压缩或已达标的文件记作「跳过」，不会重复压缩。</div>
+      <div class="foot">
+        <button type="button" class="gold" id="saveMediaCompress">保存设置</button>
+        <span class="hint" id="mcConfigHint"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>压缩进度</h2>
+      <div class="progress"><i id="mcBar"></i></div>
+      <div class="sync-head">
+        <span id="mcTaskState" class="status">暂无任务</span>
+        <span id="mcProgressNum" class="sync-num">0 / 0</span>
+      </div>
+      <div class="stats" id="mcStats"></div>
+      <div class="hint" id="mcTaskHint"></div>
+      <div class="now warn" id="mcError" hidden></div>
+      <div class="hint" style="margin-top:12px">累计统计（全部处理记录）</div>
+      <div class="stats" id="mcTotals"></div>
+    </section>
+
+    <section class="card">
+      <h2>最近任务</h2>
+      <div class="run-list" id="mcRuns"><div class="empty">加载中…</div></div>
+    </section>
+  </div>
   <div id="tab-local-import" class="tab-panel">
     <section class="card">
       <h2>本地导入
@@ -428,9 +479,10 @@ function fmtTime(iso) {
 <script src="/admin/config.js?v=20261218-1"></script>
 <script src="/admin/bots.js?v=20261218-6"></script>
 <script src="/admin/sync.js?v=20261218-2"></script>
+<script src="/admin/media-compress.js?v=20261229-1"></script>
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261218-3"></script>
 <script src="/admin/local-import.js?v=20261228-13"></script>
-<script src="/admin/admin.js?v=20261226-1"></script></body>
+<script src="/admin/admin.js?v=20261229-1"></script></body>
 </html>

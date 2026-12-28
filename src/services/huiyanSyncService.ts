@@ -424,7 +424,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           const bulkResult: any = await HuiyanAlbum.bulkWrite(
             docs.map((doc) => ({
               updateOne: {
-                filter: { albumId: doc.albumId },
+                filter: { albumId: doc.albumId, isLocal: { $ne: true } },
                 update: {
                   $set: doc,
                   $setOnInsert: { firstSeenAt: now },
@@ -503,6 +503,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     if (saved > 0) {
       const stale = await HuiyanAlbum.find({
         lastSyncRunId: { $ne: runId },
+        isLocal: { $ne: true },
       })
         .select('albumId province')
         .lean();

@@ -249,15 +249,15 @@
       <div class="bot-list local-account-list" id="localAccountList"><div class="empty">尚未读取本地数据目录</div></div>
       <div class="foot">
         <button type="button" class="gold" id="pickLocalDir">读取预设目录</button>
-        <button type="button" id="startLocalExport" disabled>上传并导出</button>
+        <button type="button" id="startLocalImport" disabled>上传并导入</button>
         <input type="file" id="localFolderInput" webkitdirectory multiple style="position:fixed;left:-9999px;opacity:0" />
-        <span class="hint" style="margin:0" id="localExportHint">选择账号后开始上传解析并导出 zip</span>
+        <span class="hint" style="margin:0" id="localExportHint">选择账号后开始上传解析并导入数据库</span>
       </div>
       <div class="hint" id="localUploadHint"></div>
     </section>
 
     <section class="card" id="localJobCard" hidden>
-      <h2>导出进度</h2>
+      <h2>导入进度</h2>
       <div class="progress"><i id="localJobBar"></i></div>
       <div class="sync-head">
         <span id="localJobState" class="status">…</span>
@@ -431,6 +431,6 @@ function fmtTime(iso) {
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261218-3"></script>
-<script src="/admin/local-import.js?v=20261228-6"></script>
+<script src="/admin/local-import.js?v=20261228-8"></script>
 <script src="/admin/admin.js?v=20261226-1"></script></body>
 </html>

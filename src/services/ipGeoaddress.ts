@@ -136,6 +136,52 @@ async function getGeoAddress(
   }
 }
 
+export interface ReverseGeocodeResult {
+  displayName: string;
+  address: Record<string, any>;
+}
+
+let lastReverseGeocodeAt = 0;
+
+export async function reverseGeocodeCoordinates(
+  latitude: number,
+  longitude: number,
+): Promise<ReverseGeocodeResult | null> {
+  const waitMs = lastReverseGeocodeAt + 1100 - Date.now();
+  if (waitMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  lastReverseGeocodeAt = Date.now();
+  try {
+    const response = await axios.get(
+      'https://nominatim.openstreetmap.org/reverse',
+      {
+        params: {
+          lat: latitude,
+          lon: longitude,
+          format: 'jsonv2',
+          zoom: 10,
+          addressdetails: 1,
+          'accept-language': 'zh-CN',
+        },
+        headers: {
+          'User-Agent': 'HookupLocalImport/1.0',
+        },
+        timeout: 10000,
+      },
+    );
+    const data = response.data || {};
+    return {
+      displayName: String(data.display_name || ''),
+      address:
+        data.address && typeof data.address === 'object' ? data.address : {},
+    };
+  } catch (error: any) {
+    console.error('经纬度反查地址失败:', error?.message || error);
+    return null;
+  }
+}
+
 /**
  * 获取随机用户信息
  * @returns 返回用户名和电话信息

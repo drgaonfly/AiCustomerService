@@ -37,6 +37,7 @@ export function buildHuiyanAlbumDoc(
     city: String(it?.city ?? '').trim(),
     area: String(it?.area ?? '').trim(),
     serviceTags: normalizeServiceTags(it?.serviceTags),
+    isLocal: false,
     name: it?.name ? String(it.name) : '',
     ...(it?.createTime ? { createTime: String(it.createTime) } : {}),
     ...(it?.updateTime ? { updateTime: String(it.updateTime) } : {}),

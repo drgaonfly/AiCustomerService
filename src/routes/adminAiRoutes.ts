@@ -28,9 +28,8 @@ import {
 import { getAnalytics } from '../controllers/huiyanAnalyticsController';
 import {
   uploadLocalImportFile,
-  startLocalImportExport,
+  startLocalImport,
   getLocalImportStatus,
-  downloadLocalImport,
 } from '../controllers/huiyanLocalImportController';
 
 const router = express.Router();
@@ -58,12 +57,7 @@ router.post('/sync/stop', stopSync);
 router.delete('/sync/runs/:id', deleteSyncRun);
 router.get('/analytics', getAnalytics);
 router.get('/albums/lookup', lookupHuiyanAlbum);
-router.post(
-  '/local-import/export',
-  uploadLocalImportFile,
-  startLocalImportExport,
-);
-router.get('/local-import/download/:jobId', downloadLocalImport);
+router.post('/local-import/import', uploadLocalImportFile, startLocalImport);
 router.get('/local-import/status', getLocalImportStatus);
 
 export default router;

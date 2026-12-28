@@ -7,6 +7,7 @@ export interface IHuiyanAlbum extends Document {
   city: string;
   area: string;
   serviceTags: string[];
+  isLocal: boolean;
   name?: string;
   createTime?: string;
   updateTime?: string;
@@ -30,6 +31,7 @@ const huiyanAlbumSchema = new Schema<IHuiyanAlbum>(
     city: { type: String, default: '', index: true },
     area: { type: String, default: '', index: true },
     serviceTags: { type: [String], default: [], index: true },
+    isLocal: { type: Boolean, default: false, index: true },
     name: { type: String, default: '' },
     createTime: { type: String },
     updateTime: { type: String },

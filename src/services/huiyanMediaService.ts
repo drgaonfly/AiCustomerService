@@ -240,6 +240,20 @@ export interface HuiyanLocalMedia {
 
 export type HuiyanMediaProgress = () => void;
 
+export function huiyanAlbumMediaDir(
+  province: unknown,
+  albumId: string,
+): string {
+  return albumDir(province, albumId);
+}
+
+export function huiyanAlbumMediaUrlPrefix(
+  province: unknown,
+  albumId: string,
+): string {
+  return albumUrlPrefix(province, albumId);
+}
+
 async function cacheMediaList(
   list: any,
   albumId: string,

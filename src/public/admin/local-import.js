@@ -176,11 +176,11 @@ function updateLocalExportHint() {
   if (!hint) return;
   hint.textContent = localImportSelected
     ? `已选择：${localImportSelected.account} / ${localImportSelected.file}`
-    : "选择账号后开始上传解析并导出 zip";
+    : "选择账号后开始上传解析并导入数据库";
 }
 
 function updateLocalExportButton() {
-  const btn = $("startLocalExport");
+  const btn = $("startLocalImport");
   if (!btn) return;
   btn.disabled =
     !localImportSelected ||
@@ -211,17 +211,24 @@ async function loadAccountsFromFiles(files) {
         size: file.size,
         mtime: new Date(file.lastModified).toISOString(),
         notesCount,
-        file,
+        fileObject: file,
       });
     }
     accounts.sort((a, b) => b.mtime.localeCompare(a.mtime));
     localImportAccounts = accounts;
     setLocalDirStatus("on", "已读取");
     $("localDirInfo").textContent = `已选择目录，共 ${accounts.length} 个账号`;
-    if (localImportSelected) {
-      const key = localImportSelected.key;
-      const still = accounts.find((a) => localAccountKey(a) === key);
-      localImportSelected = still ? { ...still, key } : null;
+    const prevKey = localImportSelected?.key;
+    const still = prevKey
+      ? accounts.find((a) => localAccountKey(a) === prevKey)
+      : null;
+    if (still) {
+      localImportSelected = { ...still, key: localAccountKey(still) };
+    } else {
+      localImportSelected =
+        accounts.length === 1
+          ? { ...accounts[0], key: localAccountKey(accounts[0]) }
+          : null;
     }
     renderLocalAccounts();
     updateLocalExportHint();
@@ -266,8 +273,8 @@ function pickLocalDir() {
   input.click();
 }
 
-async function startLocalImportExport() {
-  if (!localImportSelected?.file) {
+async function startLocalImportUpload() {
+  if (!localImportSelected?.fileObject) {
     toast("请先选择账号文件");
     return;
   }
@@ -276,12 +283,12 @@ async function startLocalImportExport() {
   updateLocalExportButton();
   $("localUploadHint").textContent = "上传中 0%";
   try {
-    const file = localImportSelected.file;
+    const file = localImportSelected.fileObject;
     const form = new FormData();
     form.append("file", file, localImportSelected.file || file.name);
     const xhr = new XMLHttpRequest();
     localUploadXhr = xhr;
-    xhr.open("POST", "/api/admin/ai/local-import/export");
+    xhr.open("POST", "/api/admin/ai/local-import/import");
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable) return;
       const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
@@ -301,7 +308,7 @@ async function startLocalImportExport() {
           return;
         }
         renderLocalJob(payload.data?.job || null);
-        toast("已开始解析导出");
+        toast("已开始解析导入");
         resolve();
       };
       xhr.onerror = () => {
@@ -338,18 +345,14 @@ function renderLocalJob(job) {
   state.textContent = running
     ? ["starting", "reading", "parsing"].includes(job.phase)
       ? "解析中"
-      : job.phase === "zipping"
-        ? "打包中"
-        : "导出中"
+      : "导入中"
     : done
       ? "已完成"
-      : "导出失败";
+      : "导入失败";
 
   $("localJobNum").textContent = `${job.notesDone || 0} / ${job.notesFound || 0}`;
   let pct = 0;
   if (done) {
-    pct = 100;
-  } else if (running && job.phase === "zipping") {
     pct = 100;
   } else if (running && job.notesFound) {
     if (job.mediaTotal) {
@@ -363,7 +366,7 @@ function renderLocalJob(job) {
   $("localJobBar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
 
   const stats = [
-    `<div class="stat">笔记<b>${job.notesDone || 0} / ${job.notesFound || 0}</b></div>`,
+    `<div class="stat">已导入<b>${job.notesDone || 0} / ${job.notesFound || 0}</b></div>`,
     `<div class="stat">媒体成功<b>${job.mediaDone || 0} / ${job.mediaTotal || 0}</b></div>`,
   ];
   if (job.mediaFailed) {
@@ -375,25 +378,18 @@ function renderLocalJob(job) {
     running && job.currentTitle ? `当前：${job.currentTitle}` : "";
 
   const msg = $("localJobMessage");
-  if (done && job.downloadUrl) {
-    msg.hidden = false;
-    msg.innerHTML = `已生成：<b>${esc(job.artifactName || "")}</b>${
-      job.artifactSize ? `（${localFmtSize(job.artifactSize)}）` : ""
-    }<a class="local-download-btn" href="${esc(job.downloadUrl)}" download="${esc(
-      job.artifactName || "",
-    )}">下载 zip</a>`;
-  } else if (job.message) {
+  if (job.message) {
     msg.hidden = false;
     msg.textContent = job.message;
   } else {
     msg.hidden = true;
-    msg.innerHTML = "";
+    msg.textContent = "";
   }
 
   const errBox = $("localJobError");
   if (job.error) {
     errBox.hidden = false;
-    errBox.textContent = `导出失败：${job.error}`;
+    errBox.textContent = `导入失败：${job.error}`;
   } else {
     errBox.hidden = true;
     errBox.textContent = "";
@@ -426,5 +422,5 @@ $("localFolderInput").addEventListener("change", async (e) => {
 });
 $("pickLocalDir").addEventListener("click", pickLocalDir);
 $("refreshLocalAccounts").addEventListener("click", loadLocalImport);
-$("startLocalExport").addEventListener("click", startLocalImportExport);
+$("startLocalImport").addEventListener("click", startLocalImportUpload);
 $("copyPresetPath").addEventListener("click", () => copyText(PRESET_DATA_PATH));

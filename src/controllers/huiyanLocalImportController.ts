@@ -6,8 +6,7 @@ import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import {
   getLocalImportJob,
-  getLocalImportZipPath,
-  startLocalIsarExport,
+  startLocalIsarImport,
 } from '../services/huiyanLocalImportService';
 
 const uploadDir = path.join(os.tmpdir(), 'huiyan-isar-uploads');
@@ -47,7 +46,7 @@ function decodeUploadName(name: string) {
   return decoded.includes('\uFFFD') ? raw : decoded;
 }
 
-export async function startLocalImportExport(req: Request, res: Response) {
+export async function startLocalImport(req: Request, res: Response) {
   const file = req.file;
   if (!file) {
     res.status(400).json({ success: false, message: '请选择 .isar 文件' });
@@ -58,30 +57,17 @@ export async function startLocalImportExport(req: Request, res: Response) {
     if (!/\.isar$/i.test(originalName)) {
       throw new Error('请选择 .isar 文件');
     }
-    const job = await startLocalIsarExport(file.path, originalName);
+    const job = await startLocalIsarImport(file.path, originalName);
     res.json({ success: true, data: { job } });
   } catch (err: any) {
     await fs.promises.rm(file.path, { force: true }).catch(() => {});
     res.status(400).json({
       success: false,
-      message: err?.message || '启动导出失败',
+      message: err?.message || '启动导入失败',
     });
   }
 }
 
 export async function getLocalImportStatus(_req: Request, res: Response) {
   res.json({ success: true, data: { job: getLocalImportJob() } });
-}
-
-export async function downloadLocalImport(req: Request, res: Response) {
-  const jobId = String(req.params.jobId || '');
-  const job = getLocalImportJob();
-  const zipPath = getLocalImportZipPath(jobId);
-  if (!job || job.id !== jobId || job.status !== 'done' || !zipPath) {
-    res
-      .status(404)
-      .json({ success: false, message: '导出文件不存在或任务未完成' });
-    return;
-  }
-  res.download(zipPath, job.artifactName || 'isar_export.zip');
 }

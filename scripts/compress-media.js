@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 压缩 tmp 目录下超过 Telegram 发送限制的图片/视频（只处理超限文件）。
- * 图片：> 10MB 或 宽+高 > 10000 时用 sharp 缩放/重编码，原文件名覆盖，DB localMedia 路径不变。
- * 视频：> 50MB 时用 ffmpeg 压缩（服务器需安装 ffmpeg，未安装则跳过视频）。
+ * 压缩 tmp 目录下的本地图片/视频，减小 Mini App 加载体积。
+ * 图片：最长边超过 1080 或体积超过 500KB 时缩放/重编码，原文件名覆盖，DB localMedia 路径不变。
+ * 视频：最长边超过 1280 或体积超过 20MB 时压到 720P（最长边 1280）+ faststart。
  *
  * 用法：
  *   node scripts/compress-media.js
@@ -16,9 +16,11 @@ const crypto = require('crypto');
 const { execFile, spawnSync } = require('child_process');
 const sharp = require('sharp');
 
-const PHOTO_LIMIT = 10 * 1024 * 1024;
-const IMAGE_TARGET = Math.floor(9.5 * 1024 * 1024);
-const PHOTO_MAX_DIMENSION_SUM = 10000;
+const IMAGE_MAX_DIM = 1080;
+const IMAGE_TARGET = 450 * 1024;
+const IMAGE_SKIP_MAX_BYTES = 500 * 1024;
+const VIDEO_MAX_DIM = 1280;
+const VIDEO_SKIP_MAX_BYTES = 20 * 1024 * 1024;
 const VIDEO_LIMIT = 50 * 1024 * 1024;
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
@@ -92,9 +94,9 @@ async function renderImage(file, ext, maxDim, quality) {
 async function compressImage(file, size, meta) {
   const ext = path.extname(file).toLowerCase();
   const attempts = [
-    { maxDim: 2048, quality: 82 },
-    { maxDim: 1600, quality: 72 },
-    { maxDim: 1280, quality: 62 },
+    { maxDim: 1080, quality: 80 },
+    { maxDim: 960, quality: 72 },
+    { maxDim: 800, quality: 64 },
   ];
   let best = null;
   for (const attempt of attempts) {
@@ -102,7 +104,7 @@ async function compressImage(file, size, meta) {
     if (!best || buf.length < best.length) best = buf;
     if (buf.length <= IMAGE_TARGET) break;
   }
-  if (!best || best.length >= size) return false;
+  if (!best || best.length >= size) return 0;
   const tmpFile = tmpPathFor(file, crypto.randomBytes(4).toString('hex'));
   try {
     await fsp.writeFile(tmpFile, best);
@@ -117,7 +119,29 @@ async function compressImage(file, size, meta) {
     ).toFixed(2)}MB -> ${(best.length / 1024 / 1024).toFixed(2)}MB` +
       (meta.width && meta.height ? ` (${meta.width}x${meta.height})` : ''),
   );
-  return true;
+  return size - best.length;
+}
+
+function videoDims(file) {
+  const res = spawnSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      file,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (res.error || res.status !== 0) return null;
+  const m = /^(\d+),(\d+)/m.exec(String(res.stdout || ''));
+  if (!m) return null;
+  return { width: Number(m[1]), height: Number(m[2]) };
 }
 
 function compressVideo(file, size) {
@@ -129,11 +153,11 @@ function compressVideo(file, size) {
       '-i',
       file,
       '-vf',
-      "scale='min(1280,iw)':-2",
+      "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
       '-c:v',
       'libx264',
       '-crf',
-      '26',
+      '28',
       '-preset',
       'veryfast',
       '-c:a',
@@ -155,7 +179,7 @@ function compressVideo(file, size) {
         const stat = await fsp.stat(tmpFile);
         if (stat.size >= size || stat.size > VIDEO_LIMIT) {
           await fsp.rm(tmpFile, { force: true }).catch(() => {});
-          resolve(false);
+          resolve(0);
           return;
         }
         await fsp.rename(tmpFile, file);
@@ -164,7 +188,7 @@ function compressVideo(file, size) {
             size / 1024 / 1024
           ).toFixed(2)}MB -> ${(stat.size / 1024 / 1024).toFixed(2)}MB`,
         );
-        resolve(true);
+        resolve(size - stat.size);
       } catch (e) {
         await fsp.rm(tmpFile, { force: true }).catch(() => {});
         reject(e);
@@ -190,6 +214,7 @@ async function main() {
   let scanned = 0;
   let compressed = 0;
   let failed = 0;
+  let savedBytes = 0;
 
   for (const file of files) {
     const ext = path.extname(file).toLowerCase();
@@ -205,23 +230,37 @@ async function main() {
         try {
           meta = await sharp(file, { failOn: 'none' }).metadata();
         } catch {}
-        const dimSum = (meta.width || 0) + (meta.height || 0);
-        const oversized =
-          size > PHOTO_LIMIT || dimSum > PHOTO_MAX_DIMENSION_SUM;
-        if (!oversized) continue;
-        if (await compressImage(file, size, meta)) compressed += 1;
+        const maxEdge = Math.max(meta.width || 0, meta.height || 0);
+        if (maxEdge <= IMAGE_MAX_DIM && size <= IMAGE_SKIP_MAX_BYTES) continue;
+        const saved = await compressImage(file, size, meta);
+        if (saved > 0) {
+          compressed += 1;
+          savedBytes += saved;
+        }
       } else if (isVideo) {
-        if (size <= VIDEO_LIMIT) continue;
         if (!ffmpegOk) {
           console.log(
-            `[media-compress] 跳过超限视频（无 ffmpeg）: ${path.relative(
+            `[media-compress] 跳过视频（无 ffmpeg）: ${path.relative(
               rootDir,
               file,
             )}`,
           );
           continue;
         }
-        if (await compressVideo(file, size)) compressed += 1;
+        const dims = videoDims(file);
+        const maxEdge = dims ? Math.max(dims.width, dims.height) : 0;
+        if (
+          dims &&
+          maxEdge <= VIDEO_MAX_DIM &&
+          size <= VIDEO_SKIP_MAX_BYTES
+        ) {
+          continue;
+        }
+        const saved = await compressVideo(file, size);
+        if (saved > 0) {
+          compressed += 1;
+          savedBytes += saved;
+        }
       }
     } catch (err) {
       failed += 1;
@@ -234,7 +273,9 @@ async function main() {
   }
 
   console.log(
-    `[media-compress] 完成：扫描 ${scanned} 个媒体，压缩 ${compressed} 个，失败 ${failed} 个，耗时 ${(
+    `[media-compress] 完成：扫描 ${scanned} 个媒体，压缩 ${compressed} 个，节省 ${(
+      savedBytes / 1024 / 1024
+    ).toFixed(1)}MB，失败 ${failed} 个，耗时 ${(
       (Date.now() - started) /
       1000
     ).toFixed(1)}s`,

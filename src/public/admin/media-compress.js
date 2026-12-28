@@ -106,7 +106,7 @@ function renderMediaCompress(data) {
   const skipped = (Number(task.skipped) || 0) + (Number(task.failed) || 0);
   const statParts = [
     `<span class="stat">已压缩<b>${task.compressed ?? 0}</b></span>`,
-    `<span class="stat">跳过（已压缩/已达标）<b>${skipped}</b></span>`,
+    `<span class="stat">跳过<b>${skipped}</b></span>`,
     `<span class="stat">本轮节省<b>${esc(fmtBytes(task.savedBytes))}</b></span>`,
     `<span class="stat">触发<b>${task.trigger === "manual" ? "手动" : "定时"}</b></span>`,
   ];

@@ -432,6 +432,23 @@ interface DownloadCacheEntry {
   status: string;
 }
 
+async function writeDestAtomic(
+  destPath: string,
+  write: (tmpPath: string) => Promise<void>,
+) {
+  const tmpPath = path.join(
+    path.dirname(destPath),
+    `.${path.basename(destPath)}.${process.pid}.${Date.now()}.part`,
+  );
+  try {
+    await write(tmpPath);
+    await fs.promises.rename(tmpPath, destPath);
+  } catch (err) {
+    await fs.promises.rm(tmpPath, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
 async function downloadAndDecrypt(
   url: string,
   destPath: string,
@@ -441,7 +458,9 @@ async function downloadAndDecrypt(
   const cached = cache.get(url);
   if (cached) {
     if (cached.ok && cached.path && fs.existsSync(cached.path)) {
-      await fs.promises.copyFile(cached.path, destPath);
+      await writeDestAtomic(destPath, (tmp) =>
+        fs.promises.copyFile(cached.path!, tmp),
+      );
       return { ok: true, size: fs.statSync(destPath).size };
     }
     return { ok: false, status: cached.status };
@@ -478,7 +497,9 @@ async function downloadAndDecrypt(
     }
     const encBuf = await fs.promises.readFile(rawTmp);
     const decBuf = decryptMedia(url, encBuf);
-    await fs.promises.writeFile(destPath, decBuf);
+    await writeDestAtomic(destPath, (tmp) =>
+      fs.promises.writeFile(tmp, decBuf),
+    );
     cache.set(url, { ok: true, path: destPath, status: 'ok' });
     return { ok: true, size: decBuf.length };
   } catch (err: any) {

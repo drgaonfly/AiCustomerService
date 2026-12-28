@@ -33,11 +33,11 @@ function renderMcRuns(history) {
         : total > 0
           ? `${Math.min(100, Math.round((current / total) * 100))}%`
           : "-";
+      const skipped = (Number(r.skipped) || 0) + (Number(r.failed) || 0);
       const subParts = [
         `扫描 ${total}`,
         `压缩 ${r.compressed ?? 0}`,
-        `跳过 ${r.skipped ?? 0}（已压缩）`,
-        r.failed ? `失败 ${r.failed}` : "",
+        `跳过 ${skipped}（已压缩/已达标）`,
         `节省 ${fmtBytes(r.savedBytes)}`,
         `耗时 ${fmtDuration(r.durationMs ?? r.elapsedMs)}`,
       ].filter(Boolean);

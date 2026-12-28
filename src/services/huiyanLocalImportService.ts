@@ -600,27 +600,48 @@ function noteSortKey(note: any): string {
   return String(note?.msgId ?? '').replace(/\D/g, '');
 }
 
+function noteTimeSeconds(note: any): number | null {
+  const n = Number(note?.createTime);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n > 1e12 ? Math.floor(n / 1000) : n;
+}
+
+function isNewerNote(note: any, current: any): boolean {
+  const time = noteTimeSeconds(note);
+  const currentTime = noteTimeSeconds(current);
+  if (time !== null && currentTime !== null && time !== currentTime) {
+    return time > currentTime;
+  }
+  if (time !== null && currentTime === null) return true;
+  if (time === null && currentTime !== null) return false;
+  const key = noteSortKey(note);
+  const currentKey = noteSortKey(current);
+  if (!key) return false;
+  if (!currentKey) return true;
+  if (key.length !== currentKey.length) return key.length > currentKey.length;
+  return key > currentKey;
+}
+
 function pickLatestNote(notes: any[]): any {
   let latest = notes[notes.length - 1] || {};
-  let bestKey = noteSortKey(latest);
   for (let i = notes.length - 2; i >= 0; i--) {
-    const key = noteSortKey(notes[i]);
-    if (!key) continue;
-    if (
-      !bestKey ||
-      key.length > bestKey.length ||
-      (key.length === bestKey.length && key > bestKey)
-    ) {
-      latest = notes[i];
-      bestKey = key;
-    }
+    if (isNewerNote(notes[i], latest)) latest = notes[i];
   }
   return latest;
 }
 
-function prepareMergedUser(user: any): PreparedAlbum | null {
+const NOTE_RECENT_WINDOW_SECONDS = 48 * 3600;
+
+function prepareMergedUser(
+  user: any,
+  minNoteTime: number,
+): PreparedAlbum | null {
   const account = String(user?.account ?? '').trim();
-  const notes = Array.isArray(user?.notes) ? user.notes : [];
+  const allNotes = Array.isArray(user?.notes) ? user.notes : [];
+  const notes = allNotes.filter((note: any) => {
+    const time = noteTimeSeconds(note);
+    return time !== null && time >= minNoteTime;
+  });
   if (!account || !notes.length) return null;
 
   const locations: PreparedAlbum['locations'] = [];
@@ -861,8 +882,10 @@ async function runImport(
     if (!Array.isArray(parsed)) {
       throw new Error('文件格式不正确，应为 merged_users_with_notes.json');
     }
+    const minNoteTime =
+      Math.floor(Date.now() / 1000) - NOTE_RECENT_WINDOW_SECONDS;
     const albums = parsed
-      .map((user: any) => prepareMergedUser(user))
+      .map((user: any) => prepareMergedUser(user, minNoteTime))
       .filter(Boolean) as PreparedAlbum[];
     job.notesFound = albums.length;
     job.mediaTotal = albums.reduce(
@@ -872,7 +895,7 @@ async function runImport(
     if (!albums.length) {
       job.status = 'done';
       job.phase = 'done';
-      job.message = '该文件中没有可导入的账号数据';
+      job.message = '该文件中没有 48 小时内发布的笔记';
       job.finishedAt = new Date().toISOString();
       return;
     }

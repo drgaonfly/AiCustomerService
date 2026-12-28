@@ -101,6 +101,7 @@ for (const msg of data.Message || []) {
 
     const note = {
       msgId: msg.msgId,
+      createTime: Number(noteObj.createTime) || Number(msg.createTime) || 0,
       pairId: msg.pairId,
       sender: msg.sender,
       tags: noteObj.tags || [],

@@ -366,7 +366,7 @@ function renderLocalJob(job) {
   $("localJobBar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
 
   const stats = [
-    `<div class="stat">已导入账号<b>${job.notesDone || 0} / ${job.notesFound || 0}</b></div>`,
+    `<div class="stat">已导入联系人<b>${job.notesDone || 0} / ${job.notesFound || 0}</b></div>`,
     `<div class="stat">媒体成功<b>${job.mediaDone || 0} / ${job.mediaTotal || 0}</b></div>`,
   ];
   if (job.mediaFailed) {

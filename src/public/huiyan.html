@@ -512,12 +512,12 @@ function allMediaOf(it) {
   ];
 }
 
-function coverMediaHtml(m) {
+function coverMediaHtml(m, eager = false) {
   if (!m) return "";
   if (m.type === "video") {
     return `<video src="${esc(m.url)}" muted playsinline preload="metadata"></video><span class="cover-play">▶</span>`;
   }
-  return `<img src="${esc(m.url)}" alt="" loading="lazy" />`;
+  return `<img src="${esc(m.url)}" alt="" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} />`;
 }
 
 function cardHtml(it, i) {
@@ -546,7 +546,7 @@ function cardHtml(it, i) {
   return `
   <article class="card">
     <button type="button" class="cover" data-open="${i}" data-slide="0">
-      <span class="cover-media">${coverMediaHtml(allMedia[0])}</span>
+      <span class="cover-media">${coverMediaHtml(allMedia[0], i < 4)}</span>
       <span class="badge-row">
         ${it.isVerify ? `<span class="badge">已认证</span>` : ""}
         ${it.isTop ? `<span class="badge">置顶</span>` : ""}
@@ -609,8 +609,20 @@ function openSheet(i, toContact = false, startSlide = 0) {
   const imgs = imagesOf(it);
   const vids = videosOf(it);
   const slides = [];
-  imgs.forEach((x) => slides.push(`<div class="slide"><img src="${esc(x.url)}" alt="" loading="lazy" /></div>`));
-  vids.forEach((x) => slides.push(`<div class="slide is-video"><video controls playsinline preload="metadata" src="${esc(x.url)}"></video></div>`));
+  imgs.forEach((x, idx) => {
+    const current = idx === startSlide;
+    const near = Math.abs(idx - startSlide) <= 1;
+    slides.push(
+      `<div class="slide"><img src="${esc(x.url)}" alt="" loading="${near ? "eager" : "lazy"}"${current ? ' fetchpriority="high"' : ""} /></div>`,
+    );
+  });
+  vids.forEach((x, idx) => {
+    const slideIdx = imgs.length + idx;
+    const current = slideIdx === startSlide;
+    slides.push(
+      `<div class="slide is-video"><video controls playsinline preload="${current ? "auto" : "metadata"}" src="${esc(x.url)}"></video></div>`,
+    );
+  });
 
   $("sheetTitle").textContent = it.name ? String(it.name) : "详情";
   const recordId = it.id;
@@ -955,7 +967,7 @@ window.addEventListener("touchend", maybeLoadMore, { passive: true });
       const next = (cur + dir + allMedia.length) % allMedia.length;
       cover.dataset.slide = String(next);
       const box = cover.querySelector(".cover-media");
-      if (box) box.innerHTML = coverMediaHtml(allMedia[next]);
+      if (box) box.innerHTML = coverMediaHtml(allMedia[next], true);
       const pos = cover.querySelector(".cover-pos");
       if (pos) pos.textContent = `${next + 1}/${allMedia.length}`;
       return;

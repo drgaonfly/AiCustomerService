@@ -70,8 +70,7 @@ function renderMediaCompress(data) {
   const totals = data.totals || {};
   $("mcTotals").innerHTML = [
     `<span class="stat">已压缩文件<b>${totals.compressedFiles ?? 0}</b></span>`,
-    `<span class="stat">跳过（已达标）<b>${totals.skippedFiles ?? 0}</b></span>`,
-    `<span class="stat">失败<b>${totals.failedFiles ?? 0}</b></span>`,
+    `<span class="stat">跳过（已达标）<b>${(Number(totals.skippedFiles) || 0) + (Number(totals.failedFiles) || 0)}</b></span>`,
     `<span class="stat">累计节省<b>${esc(fmtBytes(totals.savedBytes))}</b></span>`,
   ].join("");
 
@@ -104,10 +103,10 @@ function renderMediaCompress(data) {
     ? `${current} / ${total}`
     : `${current} / …`;
 
+  const skipped = (Number(task.skipped) || 0) + (Number(task.failed) || 0);
   const statParts = [
     `<span class="stat">已压缩<b>${task.compressed ?? 0}</b></span>`,
-    `<span class="stat">跳过（已压缩/已达标）<b>${task.skipped ?? 0}</b></span>`,
-    `<span class="stat">失败<b>${task.failed ?? 0}</b></span>`,
+    `<span class="stat">跳过（已压缩/已达标）<b>${skipped}</b></span>`,
     `<span class="stat">本轮节省<b>${esc(fmtBytes(task.savedBytes))}</b></span>`,
     `<span class="stat">触发<b>${task.trigger === "manual" ? "手动" : "定时"}</b></span>`,
   ];
@@ -122,7 +121,7 @@ function renderMediaCompress(data) {
   if (task.status === "running") {
     hint = "正在扫描并压缩媒体文件；已压缩或已达标（图片最长边≤1080 且 ≤500KB，视频≤720P 且 ≤20MB）的文件会跳过，不会重复压缩。";
   } else if (task.status === "success") {
-    hint = `本轮完成：扫描 ${total} 个媒体，压缩 ${task.compressed ?? 0} 个，跳过 ${task.skipped ?? 0} 个（已压缩或已达标），失败 ${task.failed ?? 0} 个，节省 ${fmtBytes(task.savedBytes)}。`;
+    hint = `本轮完成：扫描 ${total} 个媒体，压缩 ${task.compressed ?? 0} 个，跳过 ${skipped} 个（已压缩或已达标），节省 ${fmtBytes(task.savedBytes)}。`;
   } else if (task.status === "failed") {
     hint = "任务失败，已处理的数据不受影响；下一个定时周期或重新触发后会继续处理。";
   }

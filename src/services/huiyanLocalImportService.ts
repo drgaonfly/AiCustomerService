@@ -453,8 +453,21 @@ async function downloadAndDecrypt(
   try {
     const { stdout } = await execFileAsync(
       'curl',
-      ['-skL', '-A', UA, '-o', rawTmp, '-w', '%{http_code}', url],
-      { encoding: 'utf8' },
+      [
+        '-skL',
+        '--connect-timeout',
+        '15',
+        '--max-time',
+        '180',
+        '-A',
+        UA,
+        '-o',
+        rawTmp,
+        '-w',
+        '%{http_code}',
+        url,
+      ],
+      { encoding: 'utf8', timeout: 200 * 1000, killSignal: 'SIGKILL' },
     );
     const status = Number(String(stdout).trim());
     if (status !== 200) {

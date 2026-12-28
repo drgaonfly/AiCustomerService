@@ -6,7 +6,7 @@ const outputPath = process.argv[3];
 
 if (!decodedPath || !outputPath) {
   console.error(
-    "Usage: node merge-isar-users.js <decoded.json> <merged_users_with_notes.json>",
+    "Usage: node merge-isar-users.js <decoded.json> <recent_albums.json>",
   );
   process.exit(1);
 }
@@ -117,20 +117,39 @@ for (const msg of data.Message || []) {
 }
 
 const merged = [];
+const minNoteTime = Math.floor(Date.now() / 1000) - 48 * 3600;
+
+function noteSortKey(note) {
+  return String((note && note.msgId) ?? "").replace(/\D/g, "");
+}
+
 for (const [uid, user] of users.entries()) {
-  merged.push({
-    userId: user.userId,
-    nickname: user.nickname,
-    account: user.account,
-    phone: user.phone,
-    email: user.email,
-    userNumber: user.userNumber,
-    text_contacts: Array.from(user.text_contacts).sort(),
-    media_count: user.media_count,
-    note_count: user.note_count,
-    notes: notesBySender.get(uid) || [],
+  const account = String((user && user.account) ?? "").trim();
+  if (!account) continue;
+  const notes = (notesBySender.get(uid) || [])
+    .filter((note) => Number(note.createTime) > 0 && Number(note.createTime) >= minNoteTime)
+    .sort((a, b) => {
+      const diff = Number(a.createTime) - Number(b.createTime);
+      if (diff !== 0) return diff;
+      const ka = noteSortKey(a);
+      const kb = noteSortKey(b);
+      if (ka.length !== kb.length) return ka.length - kb.length;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  notes.forEach((note, index) => {
+    merged.push({
+      albumId: `${account}-${index + 1}`,
+      account,
+      userId: user.userId,
+      nickname: user.nickname,
+      phone: user.phone,
+      email: user.email,
+      userNumber: user.userNumber,
+      text_contacts: Array.from(user.text_contacts).sort(),
+      note,
+    });
   });
 }
 
 fs.writeFileSync(outputPath, JSON.stringify(merged, null, 2), "utf8");
-console.log(`Merged ${merged.length} users to ${outputPath}`);
+console.log(`Wrote ${merged.length} albums (notes in last 48h) to ${outputPath}`);

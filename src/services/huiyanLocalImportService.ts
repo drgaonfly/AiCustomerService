@@ -596,78 +596,30 @@ interface PreparedAlbum {
   locations: Array<{ title: string; subTitle: string; coordinates: string }>;
 }
 
-function noteSortKey(note: any): string {
-  return String(note?.msgId ?? '').replace(/\D/g, '');
-}
-
-function noteTimeSeconds(note: any): number | null {
-  const n = Number(note?.createTime);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return n > 1e12 ? Math.floor(n / 1000) : n;
-}
-
-function isNewerNote(note: any, current: any): boolean {
-  const time = noteTimeSeconds(note);
-  const currentTime = noteTimeSeconds(current);
-  if (time !== null && currentTime !== null && time !== currentTime) {
-    return time > currentTime;
-  }
-  if (time !== null && currentTime === null) return true;
-  if (time === null && currentTime !== null) return false;
-  const key = noteSortKey(note);
-  const currentKey = noteSortKey(current);
-  if (!key) return false;
-  if (!currentKey) return true;
-  if (key.length !== currentKey.length) return key.length > currentKey.length;
-  return key > currentKey;
-}
-
-function pickLatestNote(notes: any[]): any {
-  let latest = notes[notes.length - 1] || {};
-  for (let i = notes.length - 2; i >= 0; i--) {
-    if (isNewerNote(notes[i], latest)) latest = notes[i];
-  }
-  return latest;
-}
-
-const NOTE_RECENT_WINDOW_SECONDS = 48 * 3600;
-
-function prepareMergedUser(
-  user: any,
-  minNoteTime: number,
-): PreparedAlbum | null {
-  const account = String(user?.account ?? '').trim();
-  const allNotes = Array.isArray(user?.notes) ? user.notes : [];
-  const notes = allNotes.filter((note: any) => {
-    const time = noteTimeSeconds(note);
-    return time !== null && time >= minNoteTime;
-  });
-  if (!account || !notes.length) return null;
-
+function prepareAlbumRecord(record: any): PreparedAlbum | null {
+  const albumId = String(record?.albumId ?? '').trim();
+  const baseAccount = String(record?.account ?? '').trim();
+  const note = record?.note;
+  if (!albumId || !note || typeof note !== 'object') return null;
   const locations: PreparedAlbum['locations'] = [];
   const locationSeen = new Set<string>();
-  const latestNote = pickLatestNote(notes);
-  const latestTitle = String(latestNote?.title ?? '').trim();
-  const latestText = String(latestNote?.text ?? '').trim();
-  const description = [latestTitle, latestText].filter(Boolean).join('\n');
-  const tags = (Array.isArray(latestNote?.tags) ? latestNote.tags : [])
+  const noteTitle = String(note?.title ?? '').trim();
+  const noteText = String(note?.text ?? '').trim();
+  const description = [noteTitle, noteText].filter(Boolean).join('\n');
+  const tags = (Array.isArray(note?.tags) ? note.tags : [])
     .map((tag: any) => String(tag ?? '').trim())
     .filter(Boolean);
   const images: Array<{ url: string }> = [];
   const videos: PreparedAlbum['videos'] = [];
   const imageSeen = new Set<string>();
   const videoSeen = new Set<string>();
-  for (const image of Array.isArray(latestNote?.images)
-    ? latestNote.images
-    : []) {
+  for (const image of Array.isArray(note?.images) ? note.images : []) {
     const url = (typeof image === 'string' ? image : image?.url || '').trim();
     if (!url || imageSeen.has(url)) continue;
     imageSeen.add(url);
     images.push({ url });
   }
-  for (const video of Array.isArray(latestNote?.videos)
-    ? latestNote.videos
-    : []) {
+  for (const video of Array.isArray(note?.videos) ? note.videos : []) {
     const url = (typeof video === 'string' ? video : video?.url || '').trim();
     if (!url || videoSeen.has(url)) continue;
     videoSeen.add(url);
@@ -681,9 +633,7 @@ function prepareMergedUser(
     }
     videos.push(entry);
   }
-  for (const loc of Array.isArray(latestNote?.locations)
-    ? latestNote.locations
-    : []) {
+  for (const loc of Array.isArray(note?.locations) ? note.locations : []) {
     const coordinates = String(
       loc?.coordinates ?? loc?.latlng ?? loc?.content ?? '',
     ).trim();
@@ -696,19 +646,19 @@ function prepareMergedUser(
     locations.push({ title, subTitle, coordinates });
   }
 
-  const nickname = String(user?.nickname ?? '').trim();
-  const firstTitle = latestTitle.split(/\r?\n/)[0].trim();
-  const name = (nickname || firstTitle || account)
+  const nickname = String(record?.nickname ?? '').trim();
+  const firstTitle = noteTitle.split(/\r?\n/)[0].trim();
+  const name = (nickname || firstTitle || baseAccount)
     .split(/\r?\n/)[0]
     .trim()
     .slice(0, 60);
 
   return {
-    account,
+    account: albumId,
     name,
     description,
     serviceTags: normalizeServiceTags(tags),
-    contact: buildMergedContact(user),
+    contact: buildMergedContact(record),
     images,
     videos,
     locations,
@@ -860,16 +810,16 @@ async function runImport(
 
     job.phase = 'merging';
     job.message = '正在整理账号与联系方式…';
-    const mergedPath = path.join(workDir, 'merged_users_with_notes.json');
+    const albumsPath = path.join(workDir, 'recent_albums.json');
     await execFileAsync(
       process.execPath,
-      [mergeScript, decodedPath, mergedPath],
+      [mergeScript, decodedPath, albumsPath],
       { cwd: workDir, maxBuffer: 50 * 1024 * 1024 },
     );
 
     job.phase = 'reading';
     job.message = '正在读取整理后的数据…';
-    const text = await fs.promises.readFile(mergedPath, 'utf8');
+    const text = await fs.promises.readFile(albumsPath, 'utf8');
 
     job.phase = 'parsing';
     job.message = '正在解析账号与笔记数据…';
@@ -880,12 +830,10 @@ async function runImport(
       throw new Error('JSON 文件解析失败');
     }
     if (!Array.isArray(parsed)) {
-      throw new Error('文件格式不正确，应为 merged_users_with_notes.json');
+      throw new Error('文件格式不正确，应为 recent_albums.json');
     }
-    const minNoteTime =
-      Math.floor(Date.now() / 1000) - NOTE_RECENT_WINDOW_SECONDS;
     const albums = parsed
-      .map((user: any) => prepareMergedUser(user, minNoteTime))
+      .map((record: any) => prepareAlbumRecord(record))
       .filter(Boolean) as PreparedAlbum[];
     job.notesFound = albums.length;
     job.mediaTotal = albums.reduce(

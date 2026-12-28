@@ -19,20 +19,15 @@ import {
 } from './huiyanMediaService';
 
 const execFileAsync = promisify(execFile);
+const scriptsDir = path.resolve(__dirname, '../../scripts');
+const decodeScript = path.join(scriptsDir, 'decode_isar.mjs');
+const mergeScript = path.join(scriptsDir, 'merge-isar-users.js');
 
 const MEDIA_KEY =
   'dc7f7fbb4f36fbb43071882d4a1ae7a514996adcb21464e6988eccaa64aa3ed3';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-const MEDIA_NOTE_TYPES = new Set([
-  'NOTE_TYPE_IMAGE',
-  'NOTE_TYPE_VIDEO',
-  'NOTE_TYPE_ZSVIDEO',
-  'NOTE_TYPE_AUDIO',
-]);
-
-const VIDEO_NOTE_TYPES = new Set(['NOTE_TYPE_VIDEO', 'NOTE_TYPE_ZSVIDEO']);
 const MUNICIPALITIES = new Set(['北京', '天津', '上海', '重庆']);
 const ALLOWED_MEDIA_EXTS = new Set([
   'jpg',
@@ -122,143 +117,6 @@ function formatUnixTime(ts: any): string {
   )} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(
     d.getUTCSeconds(),
   )}`;
-}
-
-export function extractNotesFromIsarText(text: string): any[] {
-  const notes: any[] = [];
-  const seen = new Set<string>();
-  const marker = '"items":[';
-  let searchPos = 0;
-
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const idx = text.indexOf(marker, searchPos);
-    if (idx === -1) break;
-    searchPos = idx + marker.length;
-
-    let start = -1;
-    for (let i = idx - 1; i >= Math.max(0, idx - 512); i--) {
-      const ch = text[i];
-      if (ch === '{') {
-        const head = text.slice(i, idx + marker.length);
-        if (
-          head.includes('"createTime"') ||
-          head.includes('"upId"') ||
-          head.includes('"deleteTime"') ||
-          i === idx - 1
-        ) {
-          start = i;
-          break;
-        }
-      }
-    }
-    if (start === -1) continue;
-
-    let depth = 0;
-    let inStr = false;
-    let esc = false;
-    let end = -1;
-    const limit = Math.min(text.length, start + 200000);
-
-    for (let i = start; i < limit; i++) {
-      const ch = text[i];
-      if (inStr) {
-        if (esc) {
-          esc = false;
-        } else if (ch === '\\') {
-          esc = true;
-        } else if (ch === '"') {
-          inStr = false;
-        }
-        continue;
-      }
-      if (ch === '"') {
-        inStr = true;
-      } else if (ch === '{') {
-        depth++;
-      } else if (ch === '}') {
-        depth--;
-        if (depth === 0) {
-          end = i + 1;
-          break;
-        }
-      }
-    }
-    if (end === -1) continue;
-
-    const jsonStr = text.slice(start, end);
-    if (!jsonStr.includes('NOTE_TYPE_')) continue;
-
-    let obj: any;
-    try {
-      obj = JSON.parse(jsonStr);
-    } catch {
-      continue;
-    }
-    if (!obj || !Array.isArray(obj.items)) continue;
-
-    const upIdMatch = jsonStr.match(/"upId"\s*:\s*(\d+)/);
-    const upId = upIdMatch ? upIdMatch[1] : String(obj.upId || '');
-
-    const parsed = normalizeNote(obj, upId);
-    const dedupKey =
-      parsed.upId ||
-      `${parsed.title}|${parsed.text.slice(0, 40)}|${
-        parsed.media[0]?.url || ''
-      }`;
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
-    notes.push(parsed);
-  }
-
-  return notes;
-}
-
-function normalizeNote(raw: any, upId: string): any {
-  const titles: string[] = [];
-  const texts: string[] = [];
-  const locations: any[] = [];
-  const media: any[] = [];
-
-  for (const item of raw.items) {
-    const type = item.type || '';
-    if (type === 'NOTE_TYPE_TITLE') {
-      if (item.content) titles.push(String(item.content).trim());
-    } else if (type === 'NOTE_TYPE_TEXT') {
-      if (item.content) texts.push(String(item.content).trim());
-    } else if (type === 'NOTE_TYPE_LOCATION') {
-      locations.push({
-        title: item.title || '',
-        subTitle: item.subTitle || '',
-        coordinates: item.content || '',
-      });
-    } else if (MEDIA_NOTE_TYPES.has(type) && typeof item.content === 'string') {
-      const url = item.content.trim();
-      if (url.startsWith('http://') || url.startsWith('https://')) {
-        const entry: any = { type, url };
-        if (item.duration) entry.duration = item.duration;
-        if (item.aspectRatio) entry.aspectRatio = item.aspectRatio;
-        if (item.verifyVideo) entry.verifyVideo = true;
-        media.push(entry);
-      }
-    }
-  }
-
-  const fallbackTitle =
-    texts[0]?.split(/\r?\n/)[0] || `note_${upId || Date.now()}`;
-  const title = titles[0] || fallbackTitle;
-
-  return {
-    upId,
-    createTime: formatUnixTime(raw.createTime),
-    updateTime: formatUnixTime(raw.updateTime),
-    tags: Array.isArray(raw.tags) ? raw.tags : [],
-    offShelf: Boolean(raw.offShelf),
-    title,
-    text: texts.join('\n\n'),
-    locations,
-    media,
-  };
 }
 
 function splitTokens(values: any[]): string[] {
@@ -650,116 +508,229 @@ async function runLimited<T>(
   await Promise.all(workers);
 }
 
-function importableMedia(note: any): any[] {
-  const list = Array.isArray(note?.media) ? note.media : [];
-  return list.filter(
-    (m: any) =>
-      m &&
-      typeof m.url === 'string' &&
-      (m.type === 'NOTE_TYPE_IMAGE' || VIDEO_NOTE_TYPES.has(m.type)),
-  );
+function cleanContactValue(value: any): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text || null;
 }
 
-function noteDisplayTitle(note: any): string {
-  const first = String(note?.title || '')
-    .split(/\r?\n/)[0]
-    .trim();
-  return first.slice(0, 60) || '未命名';
+function buildMergedContact(user: any): Record<string, string | null> {
+  const account = cleanContactValue(user?.account);
+  const userPhone = cleanContactValue(user?.phone);
+  const email = cleanContactValue(user?.email);
+
+  let qq: string | null = null;
+  let otherEmail: string | null = null;
+  if (email) {
+    const qqMatch = /^(\d{5,12})@qq\.com$/i.exec(email);
+    if (qqMatch) qq = qqMatch[1];
+    else otherEmail = email;
+  }
+
+  const textWechat: string[] = [];
+  const textTg: string[] = [];
+  const textPhone: string[] = [];
+  const contacts = Array.isArray(user?.text_contacts) ? user.text_contacts : [];
+  for (const raw of contacts) {
+    const value = cleanContactValue(raw);
+    if (!value) continue;
+    if (value.startsWith('@')) textTg.push(value);
+    else if (/^1[3-9]\d{9}$/.test(value)) textPhone.push(value);
+    else textWechat.push(value);
+  }
+
+  const wechat = textWechat[0] || account || null;
+  const tg = textTg[0] || null;
+  const phone = userPhone || textPhone[0] || null;
+
+  const extras: string[] = [];
+  if (account && account !== wechat) extras.push(account);
+  for (const value of textWechat) {
+    if (value !== wechat) extras.push(value);
+  }
+  for (const value of textTg) {
+    if (value !== tg) extras.push(value);
+  }
+  for (const value of textPhone) {
+    if (value !== phone) extras.push(value);
+  }
+  if (otherEmail) extras.push(otherEmail);
+
+  return {
+    wechat,
+    qq,
+    tg,
+    startChat: null,
+    helper: null,
+    cloudChat: null,
+    phone,
+    other: extras.length ? Array.from(new Set(extras)).join(', ') : null,
+    uu: null,
+  };
 }
 
-function buildLocalKey(note: any): string {
-  if (note.upId) return `isar:${note.upId}`;
-  const hash = crypto
-    .createHash('sha1')
-    .update(
-      `${note.title || ''}|${note.text || ''}|${note.media?.[0]?.url || ''}`,
-    )
-    .digest('hex')
-    .slice(0, 16);
-  return `isar:${hash}`;
+interface PreparedAlbum {
+  account: string;
+  name: string;
+  description: string;
+  serviceTags: string[];
+  contact: Record<string, string | null>;
+  images: Array<{ url: string }>;
+  videos: Array<{
+    url: string;
+    duration?: any;
+    aspectRatio?: any;
+    verifyVideo?: boolean;
+  }>;
+  locations: Array<{ title: string; subTitle: string; coordinates: string }>;
 }
 
-async function reuseLocalAlbumId(
-  localKey: string,
-  upId: string,
-): Promise<string> {
-  const or: any[] = [{ 'raw.localKey': localKey }];
-  if (upId) or.push({ 'raw.upId': upId });
-  const existing = await HuiyanAlbum.findOne({
-    isLocal: true,
-    $or: or,
-  }).lean();
-  return existing?.albumId ? String(existing.albumId) : '';
+function noteSortKey(note: any): string {
+  return String(note?.msgId ?? '').replace(/\D/g, '');
 }
 
-async function allocateAlbumId(
-  localKey: string,
-  upId: string,
-): Promise<string> {
-  const reused = await reuseLocalAlbumId(localKey, upId);
-  if (reused) return reused;
-
-  const start =
-    9000000 +
-    (crypto.createHash('sha256').update(localKey).digest().readUInt32BE(0) %
-      1000000);
-  for (let i = 0; i < 1000000; i++) {
-    const candidate = String(9000000 + ((start - 9000000 + i) % 1000000));
-    const hit = await HuiyanAlbum.findOne({ albumId: candidate }).lean();
-    if (!hit) return candidate;
-    const hitRaw: any = hit.raw || {};
+function pickLatestNote(notes: any[]): any {
+  let latest = notes[notes.length - 1] || {};
+  let bestKey = noteSortKey(latest);
+  for (let i = notes.length - 2; i >= 0; i--) {
+    const key = noteSortKey(notes[i]);
+    if (!key) continue;
     if (
-      hit.isLocal &&
-      (hitRaw.localKey === localKey ||
-        (upId && String(hitRaw.upId || '') === upId))
+      !bestKey ||
+      key.length > bestKey.length ||
+      (key.length === bestKey.length && key > bestKey)
     ) {
-      return String(hit.albumId);
+      latest = notes[i];
+      bestKey = key;
     }
   }
-  throw new Error('本地编号生成失败');
+  return latest;
 }
 
-async function importNote(
+function prepareMergedUser(user: any): PreparedAlbum | null {
+  const account = String(user?.account ?? '').trim();
+  const notes = Array.isArray(user?.notes) ? user.notes : [];
+  if (!account || !notes.length) return null;
+
+  const locations: PreparedAlbum['locations'] = [];
+  const locationSeen = new Set<string>();
+  const tags: string[] = [];
+  const descParts: string[] = [];
+
+  for (const note of notes) {
+    const title = String(note?.title ?? '').trim();
+    const text = String(note?.text ?? '').trim();
+    if (title || text) {
+      const combined = [title, text].filter(Boolean).join('\n');
+      if (!descParts.includes(combined)) descParts.push(combined);
+    }
+    if (Array.isArray(note?.tags)) {
+      for (const tag of note.tags) {
+        const value = String(tag ?? '').trim();
+        if (value && !tags.includes(value)) tags.push(value);
+      }
+    }
+  }
+
+  const latestNote = pickLatestNote(notes);
+  const images: Array<{ url: string }> = [];
+  const videos: PreparedAlbum['videos'] = [];
+  const imageSeen = new Set<string>();
+  const videoSeen = new Set<string>();
+  for (const image of Array.isArray(latestNote?.images)
+    ? latestNote.images
+    : []) {
+    const url = (typeof image === 'string' ? image : image?.url || '').trim();
+    if (!url || imageSeen.has(url)) continue;
+    imageSeen.add(url);
+    images.push({ url });
+  }
+  for (const video of Array.isArray(latestNote?.videos)
+    ? latestNote.videos
+    : []) {
+    const url = (typeof video === 'string' ? video : video?.url || '').trim();
+    if (!url || videoSeen.has(url)) continue;
+    videoSeen.add(url);
+    const entry: PreparedAlbum['videos'][number] = { url };
+    if (video && typeof video === 'object') {
+      if (video.duration !== undefined) entry.duration = video.duration;
+      if (video.aspectRatio !== undefined) {
+        entry.aspectRatio = video.aspectRatio;
+      }
+      if (video.verify || video.verifyVideo) entry.verifyVideo = true;
+    }
+    videos.push(entry);
+  }
+  for (const loc of Array.isArray(latestNote?.locations)
+    ? latestNote.locations
+    : []) {
+    const coordinates = String(
+      loc?.coordinates ?? loc?.latlng ?? loc?.content ?? '',
+    ).trim();
+    const title = String(loc?.title ?? '').trim();
+    const subTitle = String(loc?.subTitle ?? '').trim();
+    if (!title && !subTitle && !coordinates) continue;
+    const key = `${title}|${subTitle}|${coordinates}`;
+    if (locationSeen.has(key)) continue;
+    locationSeen.add(key);
+    locations.push({ title, subTitle, coordinates });
+  }
+
+  const nickname = String(user?.nickname ?? '').trim();
+  const firstTitle = notes
+    .map((note: any) =>
+      String(note?.title ?? '')
+        .split(/\r?\n/)[0]
+        .trim(),
+    )
+    .find(Boolean);
+  const name = (nickname || firstTitle || account)
+    .split(/\r?\n/)[0]
+    .trim()
+    .slice(0, 60);
+
+  return {
+    account,
+    name,
+    description: descParts.join('\n\n'),
+    serviceTags: normalizeServiceTags(tags),
+    contact: buildMergedContact(user),
+    images,
+    videos,
+    locations,
+  };
+}
+
+async function importPreparedAlbum(
   job: LocalImportJob,
-  note: any,
+  album: PreparedAlbum,
   workDir: string,
   mediaCache: Map<string, DownloadCacheEntry>,
   geocodeCache: Map<string, ReverseGeocodeResult | null>,
 ): Promise<void> {
-  const localKey = buildLocalKey(note);
-  const upId = String(note.upId || '');
-  const albumId = await allocateAlbumId(localKey, upId);
-
-  const locations = Array.isArray(note.locations) ? note.locations : [];
-  const loc = locations[0] || {};
+  const albumId = album.account;
+  const loc = album.locations[0] || {
+    title: '',
+    subTitle: '',
+    coordinates: '',
+  };
   const coords = parseCoordinates(loc.coordinates);
-  const fallbackText = locations
+  const fallbackText = album.locations
     .map((item: any) => [item?.title, item?.subTitle].filter(Boolean).join(' '))
     .filter(Boolean)
     .join(' ');
   const region = await resolveRegion(coords, fallbackText, geocodeCache);
 
-  const images: any[] = [];
-  const videos: any[] = [];
   const tasks: Array<{ url: string; kind: 'img' | 'vid'; index: number }> = [];
-  for (const item of importableMedia(note)) {
-    if (item.type === 'NOTE_TYPE_IMAGE') {
-      const index = images.length;
-      images.push({ url: item.url });
-      tasks.push({ url: item.url, kind: 'img', index });
-    } else {
-      const index = videos.length;
-      const video: any = { url: item.url };
-      if (item.duration !== undefined) video.duration = item.duration;
-      if (item.aspectRatio !== undefined) video.aspectRatio = item.aspectRatio;
-      if (item.verifyVideo) video.verifyVideo = true;
-      videos.push(video);
-      tasks.push({ url: item.url, kind: 'vid', index });
-    }
-  }
+  album.images.forEach((item, index) =>
+    tasks.push({ url: item.url, kind: 'img', index }),
+  );
+  album.videos.forEach((item, index) =>
+    tasks.push({ url: item.url, kind: 'vid', index }),
+  );
 
-  const localImages: string[] = new Array(images.length).fill('');
-  const localVideos: string[] = new Array(videos.length).fill('');
+  const localImages: string[] = new Array(album.images.length).fill('');
+  const localVideos: string[] = new Array(album.videos.length).fill('');
   if (tasks.length) {
     const dir = huiyanAlbumMediaDir(region.province, albumId);
     const urlPrefix = huiyanAlbumMediaUrlPrefix(region.province, albumId);
@@ -803,31 +774,27 @@ async function importNote(
     });
   }
 
-  const sourceText = [note.title, note.text].filter(Boolean).join('\n');
-  const name = noteDisplayTitle(note);
-  const profile = parseProfile(sourceText);
-  const serviceTags = normalizeServiceTags(note.tags);
-  const locationTitle = String(loc.subTitle || loc.title || '').trim();
+  const nowText = formatUnixTime(Math.floor(Date.now() / 1000));
+  const profile = parseProfile(album.description);
   const raw: any = {
     id: albumId,
-    localKey,
-    ...(upId ? { upId } : {}),
-    name,
-    description: sourceText,
-    serviceTags,
+    name: album.name,
+    description: album.description,
+    serviceTags: album.serviceTags,
     priceTag: 2,
     province: region.province,
     city: region.city,
     area: region.area,
-    address: locationTitle,
+    address: String(loc.subTitle || loc.title || '').trim(),
+    contact: album.contact,
     ...(coords
       ? { latitude: coords.latitude, longitude: coords.longitude }
       : {}),
-    locations,
-    images,
-    videos,
-    ...(note.createTime ? { createTime: note.createTime } : {}),
-    ...(note.updateTime ? { updateTime: note.updateTime } : {}),
+    locations: album.locations,
+    images: album.images,
+    videos: album.videos,
+    createTime: nowText,
+    updateTime: nowText,
     ...profile,
   };
   const now = new Date();
@@ -837,11 +804,11 @@ async function importNote(
     province: region.province,
     city: region.city,
     area: region.area,
-    serviceTags,
+    serviceTags: album.serviceTags,
     isLocal: true,
-    name,
-    ...(note.createTime ? { createTime: note.createTime } : {}),
-    ...(note.updateTime ? { updateTime: note.updateTime } : {}),
+    name: album.name,
+    createTime: nowText,
+    updateTime: nowText,
     sortTime: toAlbumSortTime(raw),
     raw,
     localMedia: { images: localImages, videos: localVideos },
@@ -866,42 +833,73 @@ async function runImport(
   const tmpDir = path.join(workDir, 'tmp');
   await fs.promises.mkdir(tmpDir, { recursive: true });
   try {
+    job.phase = 'decoding';
+    job.message = '正在解码 .isar 数据…';
+    const decodedPath = path.join(
+      workDir,
+      `${path.basename(uploadPath, path.extname(uploadPath))}_decoded.json`,
+    );
+    await execFileAsync(process.execPath, [decodeScript, uploadPath], {
+      cwd: workDir,
+      maxBuffer: 50 * 1024 * 1024,
+    });
+
+    job.phase = 'merging';
+    job.message = '正在整理账号与联系方式…';
+    const mergedPath = path.join(workDir, 'merged_users_with_notes.json');
+    await execFileAsync(
+      process.execPath,
+      [mergeScript, decodedPath, mergedPath],
+      { cwd: workDir, maxBuffer: 50 * 1024 * 1024 },
+    );
+
     job.phase = 'reading';
-    job.message = '正在读取 .isar 文件…';
-    const text = await fs.promises.readFile(uploadPath, 'utf8');
+    job.message = '正在读取整理后的数据…';
+    const text = await fs.promises.readFile(mergedPath, 'utf8');
 
     job.phase = 'parsing';
-    job.message = '正在解析笔记数据…';
-    const notes = extractNotesFromIsarText(text);
-    job.notesFound = notes.length;
-    job.mediaTotal = notes.reduce(
-      (sum, note) => sum + importableMedia(note).length,
+    job.message = '正在解析账号与笔记数据…';
+    let parsed: any;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error('JSON 文件解析失败');
+    }
+    if (!Array.isArray(parsed)) {
+      throw new Error('文件格式不正确，应为 merged_users_with_notes.json');
+    }
+    const albums = parsed
+      .map((user: any) => prepareMergedUser(user))
+      .filter(Boolean) as PreparedAlbum[];
+    job.notesFound = albums.length;
+    job.mediaTotal = albums.reduce(
+      (sum, album) => sum + album.images.length + album.videos.length,
       0,
     );
-    if (!notes.length) {
+    if (!albums.length) {
       job.status = 'done';
       job.phase = 'done';
-      job.message = '该 .isar 文件中没有找到笔记数据';
+      job.message = '该文件中没有可导入的账号数据';
       job.finishedAt = new Date().toISOString();
       return;
     }
 
     job.phase = 'importing';
-    job.message = '正在导入笔记到数据库…';
+    job.message = '正在导入账号到数据库…';
     const mediaCache = new Map<string, DownloadCacheEntry>();
     const geocodeCache = new Map<string, ReverseGeocodeResult | null>();
-    for (let n = 0; n < notes.length; n++) {
-      const note = notes[n];
-      const title = noteDisplayTitle(note);
+    for (let n = 0; n < albums.length; n++) {
+      const album = albums[n];
+      const title = album.name || album.account;
       job.currentTitle = title;
-      job.message = `正在导入第 ${n + 1} / ${notes.length} 条：${title}`;
-      await importNote(job, note, workDir, mediaCache, geocodeCache);
+      job.message = `正在导入第 ${n + 1} / ${albums.length} 个账号：${title}`;
+      await importPreparedAlbum(job, album, workDir, mediaCache, geocodeCache);
       job.notesDone = n + 1;
     }
     job.currentTitle = '';
     job.status = 'done';
     job.phase = 'done';
-    job.message = `已导入 ${notes.length} 条到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
+    job.message = `已导入 ${albums.length} 个账号到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
   } finally {
     await fs.promises
@@ -927,7 +925,7 @@ export async function startLocalIsarImport(
   const workDir = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), 'isar-import-'),
   );
-  const baseName = fileName.replace(/\.isar$/i, '') || 'isar';
+  const baseName = fileName.replace(/\.isar$/i, '') || 'account';
 
   const job: LocalImportJob = {
     id: crypto.randomUUID(),

@@ -1,0 +1,135 @@
+"use strict";
+const fs = require("fs");
+
+const decodedPath = process.argv[2];
+const outputPath = process.argv[3];
+
+if (!decodedPath || !outputPath) {
+  console.error(
+    "Usage: node merge-isar-users.js <decoded.json> <merged_users_with_notes.json>",
+  );
+  process.exit(1);
+}
+
+const data = JSON.parse(fs.readFileSync(decodedPath, "utf8"));
+const users = new Map();
+
+function collectUser(user) {
+  if (!user || typeof user !== "object" || !user.userId) return;
+  const uid = String(user.userId);
+  if (users.has(uid)) return;
+  users.set(uid, {
+    userId: user.userId,
+    nickname: user.nickname,
+    account: user.account,
+    phone: user.phone,
+    email: user.email,
+    userNumber: user.userNumber,
+    text_contacts: new Set(),
+    media_count: 0,
+    note_count: 0,
+  });
+}
+
+const contactPattern =
+  /(?:微信|VX|vx|V|v|微|TG|tg)(?:❤️|[:：\s＋+])*(@?[A-Za-z0-9_-]{5,25})|\b(1[3-9]\d{9})\b/g;
+
+for (const channel of data.Channel || []) {
+  collectUser(channel && channel.senderUser);
+}
+
+const notesBySender = new Map();
+
+for (const msg of data.Message || []) {
+  collectUser(msg && msg.senderUser);
+  const uid = msg && msg.sender !== undefined && msg.sender !== null
+    ? String(msg.sender)
+    : "";
+  const t = msg && msg.typeInt;
+  const content = (msg && msg.content) || "";
+
+  if (t === 1 && users.has(uid)) {
+    for (const match of content.matchAll(contactPattern)) {
+      const val = match[1] || match[2];
+      if (val) users.get(uid).text_contacts.add(val);
+    }
+  } else if (t === 2 && users.has(uid)) {
+    users.get(uid).media_count += content
+      .split(",")
+      .filter((item) => item.trim()).length;
+  } else if (t === 4 && users.has(uid)) {
+    users.get(uid).media_count += 1;
+  } else if (t === 9) {
+    if (users.has(uid)) users.get(uid).note_count += 1;
+    let noteObj;
+    try {
+      noteObj = JSON.parse(content);
+    } catch {
+      continue;
+    }
+    if (!noteObj || typeof noteObj !== "object") continue;
+
+    const title = [];
+    const texts = [];
+    const images = [];
+    const videos = [];
+    const locs = [];
+    for (const item of noteObj.items || []) {
+      const itype = item && item.type;
+      const ival = (item && item.content) || "";
+      if (itype === "NOTE_TYPE_TITLE") title.push(ival);
+      else if (itype === "NOTE_TYPE_TEXT") texts.push(ival);
+      else if (itype === "NOTE_TYPE_IMAGE") images.push(ival);
+      else if (itype === "NOTE_TYPE_VIDEO") {
+        videos.push({
+          url: ival,
+          duration: item.duration,
+          verify: Boolean(item.verifyVideo),
+        });
+      } else if (itype === "NOTE_TYPE_LOCATION") {
+        locs.push({
+          title: item.title,
+          subTitle: item.subTitle,
+          latlng: ival,
+        });
+      }
+    }
+
+    if (users.has(uid)) {
+      users.get(uid).media_count += images.length + videos.length;
+    }
+
+    const note = {
+      msgId: msg.msgId,
+      pairId: msg.pairId,
+      sender: msg.sender,
+      tags: noteObj.tags || [],
+      title: title.join("\n"),
+      text: texts.join("\n"),
+      images,
+      videos,
+      locations: locs,
+    };
+    if (!notesBySender.has(uid)) notesBySender.set(uid, []);
+    notesBySender.get(uid).push(note);
+  }
+}
+
+const merged = [];
+for (const [uid, user] of users.entries()) {
+  merged.push({
+    userId: user.userId,
+    nickname: user.nickname,
+    account: user.account,
+    phone: user.phone,
+    email: user.email,
+    userNumber: user.userNumber,
+    text_contacts: Array.from(user.text_contacts).sort(),
+    media_count: user.media_count,
+    note_count: user.note_count,
+    notes: notesBySender.get(uid) || [],
+  });
+}
+
+fs.writeFileSync(outputPath, JSON.stringify(merged, null, 2), "utf8");
+console.log(`Merged ${merged.length} users to ${outputPath}`);

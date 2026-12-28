@@ -408,7 +408,9 @@ async function executeCompress(runId: string) {
           let meta: sharp.Metadata = {};
           try {
             meta = await sharp(file, { failOn: 'none' }).metadata();
-          } catch {}
+          } catch {
+            // 无法读取元数据时按未知尺寸处理，后续压缩会捕获具体错误
+          }
           const maxEdge = Math.max(meta.width || 0, meta.height || 0);
           if (maxEdge <= IMAGE_MAX_DIM && stat.size <= IMAGE_SKIP_MAX_BYTES) {
             recordOp(relPath, kind, stat.size, stat.mtimeMs, 'skipped', {

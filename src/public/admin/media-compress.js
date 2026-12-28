@@ -36,7 +36,7 @@ function renderMcRuns(history) {
       const subParts = [
         `扫描 ${total}`,
         `压缩 ${r.compressed ?? 0}`,
-        `跳过 ${r.skipped ?? 0}（已压缩/已达标）`,
+        `跳过 ${r.skipped ?? 0}（已压缩）`,
         r.failed ? `失败 ${r.failed}` : "",
         `节省 ${fmtBytes(r.savedBytes)}`,
         `耗时 ${fmtDuration(r.durationMs ?? r.elapsedMs)}`,

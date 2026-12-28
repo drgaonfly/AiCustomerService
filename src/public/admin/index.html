@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261227-1" />
+<link rel="stylesheet" href="/admin/admin.css?v=20261228-3" />
 </head>
 <body>
 <div class="wrap">
@@ -240,16 +240,20 @@
     <section class="card">
       <h2>本地导入
         <span class="sync-actions">
+          <span id="localDirStatus" class="status">未连接</span>
           <button type="button" id="refreshLocalAccounts" style="padding:6px 12px;font-size:12.5px">刷新</button>
         </span>
       </h2>
-      <div class="hint" id="localDataHint">读取汇言客户端本地账号目录…</div>
-      <div class="hint" id="localOutHint"></div>
-      <div class="bot-list local-account-list" id="localAccountList"><div class="empty">加载中…</div></div>
+      <div class="hint">预设目录：<span class="local-preset-path" id="copyPresetPath" title="点击复制">%APPDATA%\com.huiyan.app\v3\data</span>。首次点击「读取预设目录」后，在弹出窗口地址栏粘贴该路径并选择文件夹；浏览器会记住目录，之后自动读取，无需再次选择。</div>
+      <div class="hint" id="localDirInfo"></div>
+      <div class="bot-list local-account-list" id="localAccountList"><div class="empty">尚未读取本地数据目录</div></div>
       <div class="foot">
-        <button type="button" class="gold" id="startLocalExport">导出到桌面</button>
-        <span class="hint" style="margin:0" id="localExportHint">选择账号对应的 .isar 文件后开始解析导出</span>
+        <button type="button" class="gold" id="pickLocalDir">读取预设目录</button>
+        <button type="button" id="startLocalExport" disabled>上传并导出</button>
+        <input type="file" id="localFolderInput" webkitdirectory multiple hidden />
+        <span class="hint" style="margin:0" id="localExportHint">选择账号后开始上传解析并导出 zip</span>
       </div>
+      <div class="hint" id="localUploadHint"></div>
     </section>
 
     <section class="card" id="localJobCard" hidden>
@@ -427,6 +431,6 @@ function fmtTime(iso) {
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261218-3"></script>
-<script src="/admin/local-import.js?v=20261226-3"></script>
+<script src="/admin/local-import.js?v=20261228-4"></script>
 <script src="/admin/admin.js?v=20261226-1"></script></body>
 </html>

@@ -32,6 +32,9 @@ importers:
       ali-oss:
         specifier: ^6.20.0
         version: 6.20.0
+      archiver:
+        specifier: ^7.0.1
+        version: 7.0.1
       aws-sdk:
         specifier: ^2.1693.0
         version: 2.1693.0
@@ -249,9 +252,6 @@ importers:
       '@typescript-eslint/parser':
         specifier: ~6.15
         version: 6.15.0(eslint@8.56.0)(typescript@5.3.2)
-      archiver:
-        specifier: ^7.0.1
-        version: 7.0.1
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3

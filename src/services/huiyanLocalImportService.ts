@@ -1,3 +1,4 @@
+import archiver from 'archiver';
 import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -19,22 +20,12 @@ const MEDIA_NOTE_TYPES = new Set([
   'NOTE_TYPE_AUDIO',
 ]);
 
-export interface LocalAccountFile {
-  account: string;
-  folder: string;
-  file: string;
-  size: number;
-  mtime: string;
-  notesCount: number;
-}
-
 export interface LocalImportJob {
   id: string;
   status: 'running' | 'done' | 'error';
   phase: string;
   account: string;
   file: string;
-  outputDir: string;
   notesFound: number;
   notesDone: number;
   mediaTotal: number;
@@ -42,92 +33,17 @@ export interface LocalImportJob {
   mediaFailed: number;
   currentTitle: string;
   message: string;
+  artifactName: string;
+  artifactSize: number;
+  downloadUrl: string;
   error?: string;
   startedAt: string;
   finishedAt?: string;
 }
 
 let currentJob: LocalImportJob | null = null;
-
-function localDataRoot(): string {
-  return path.join(
-    os.homedir(),
-    'AppData',
-    'Roaming',
-    'com.huiyan.app',
-    'v3',
-    'data',
-  );
-}
-
-function desktopDir(): string {
-  const home = os.homedir();
-  const candidates = [
-    path.join(home, 'OneDrive', '桌面', 'local_house'),
-    path.join(home, 'OneDrive', 'Desktop', 'local_house'),
-    path.join(home, 'Desktop', 'local_house'),
-  ];
-  return candidates.find((p) => fs.existsSync(p)) || candidates[2];
-}
-
-export async function listLocalAccountFiles(): Promise<{
-  rootPath: string;
-  outputRoot: string;
-  accounts: LocalAccountFile[];
-}> {
-  const root = localDataRoot();
-  if (!fs.existsSync(root)) {
-    throw new Error(`未找到汇言本地数据目录：${root}`);
-  }
-  const entries = await fs.promises.readdir(root, { withFileTypes: true });
-  const accounts: LocalAccountFile[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const dir = path.join(root, entry.name);
-    const files = await fs.promises.readdir(dir, { withFileTypes: true });
-    for (const item of files) {
-      if (!item.isFile() || !/\.isar$/i.test(item.name)) continue;
-      const fullPath = path.join(dir, item.name);
-      const stat = await fs.promises.stat(fullPath);
-      const text = await fs.promises.readFile(fullPath, 'utf8');
-      const notes = extractNotesFromIsarText(text);
-      accounts.push({
-        account: entry.name,
-        folder: entry.name,
-        file: item.name,
-        size: stat.size,
-        mtime: stat.mtime.toISOString(),
-        notesCount: notes.length,
-      });
-    }
-  }
-  accounts.sort((a, b) => b.mtime.localeCompare(a.mtime));
-  return { rootPath: root, outputRoot: desktopDir(), accounts };
-}
-
-function resolveAccountFile(
-  folder: string,
-  file: string,
-): {
-  fullPath: string;
-  folderName: string;
-  fileName: string;
-} {
-  const root = path.resolve(localDataRoot());
-  const folderName = path.basename(String(folder || ''));
-  const fileName = path.basename(String(file || ''));
-  if (!folderName || !fileName || !/\.isar$/i.test(fileName)) {
-    throw new Error('请选择有效的账号 .isar 文件');
-  }
-  const fullPath = path.resolve(root, folderName, fileName);
-  if (!fullPath.startsWith(root + path.sep)) {
-    throw new Error('文件路径无效');
-  }
-  if (!fs.existsSync(fullPath)) {
-    throw new Error(`文件不存在：${fullPath}`);
-  }
-  return { fullPath, folderName, fileName };
-}
+let currentZipPath: string | null = null;
+let currentWorkDir: string | null = null;
 
 function xorRepeat(dataBuf: Buffer, keyBuf: Buffer): Buffer {
   const out = Buffer.allocUnsafe(dataBuf.length);
@@ -403,20 +319,46 @@ async function downloadAndDecrypt(
   }
 }
 
+function zipDirectory(sourceDir: string, zipPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const output = fs.createWriteStream(zipPath);
+    const archive = archiver('zip', { store: true });
+    let settled = false;
+    const fail = (err: any) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+    output.on('close', () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    });
+    output.on('error', fail);
+    archive.on('warning', (err: any) => {
+      if (err && err.code === 'ENOENT') return;
+      fail(err);
+    });
+    archive.on('error', fail);
+    archive.pipe(output);
+    archive.directory(sourceDir, false);
+    archive.finalize();
+  });
+}
+
 async function runExport(
   job: LocalImportJob,
-  fullPath: string,
-  folderName: string,
+  uploadPath: string,
+  workDir: string,
+  exportRoot: string,
+  zipPath: string,
 ): Promise<void> {
-  const tmpDir = await fs.promises.mkdtemp(
-    path.join(os.tmpdir(), 'isar-export-'),
-  );
+  const tmpDir = path.join(workDir, 'tmp');
+  await fs.promises.mkdir(tmpDir, { recursive: true });
   try {
     job.phase = 'reading';
     job.message = '正在读取 .isar 文件…';
-    const isarCopy = path.join(tmpDir, path.basename(fullPath));
-    await fs.promises.copyFile(fullPath, isarCopy);
-    const text = await fs.promises.readFile(isarCopy, 'utf8');
+    const text = await fs.promises.readFile(uploadPath, 'utf8');
 
     job.phase = 'parsing';
     job.message = '正在解析笔记数据…';
@@ -435,8 +377,8 @@ async function runExport(
     }
 
     job.phase = 'exporting';
-    job.outputDir = path.join(desktopDir(), `isar_export_${folderName}`);
-    await fs.promises.mkdir(job.outputDir, { recursive: true });
+    job.message = '正在导出笔记与媒体…';
+    await fs.promises.mkdir(exportRoot, { recursive: true });
     const index: any[] = [];
     const cache = new Map<string, DownloadCacheEntry>();
 
@@ -446,7 +388,7 @@ async function runExport(
       job.message = `正在导出第 ${n + 1} / ${notes.length} 条：${note.title}`;
       const num = String(n + 1).padStart(3, '0');
       const folder = `${num}_${sanitizeFileName(note.title, `note_${num}`)}`;
-      const noteDir = path.join(job.outputDir, folder);
+      const noteDir = path.join(exportRoot, folder);
       await fs.promises.mkdir(noteDir, { recursive: true });
       const localMap = new Map<
         string,
@@ -519,59 +461,112 @@ async function runExport(
     }
 
     await fs.promises.writeFile(
-      path.join(job.outputDir, 'notes_index.json'),
+      path.join(exportRoot, 'notes_index.json'),
       JSON.stringify(index, null, 2),
       'utf8',
     );
+
+    job.phase = 'zipping';
+    job.currentTitle = '';
+    job.message = '正在打包 zip…';
+    await zipDirectory(exportRoot, zipPath);
+    const stat = await fs.promises.stat(zipPath);
+    job.artifactSize = stat.size;
+    job.downloadUrl = `/api/admin/ai/local-import/download/${job.id}`;
     job.status = 'done';
     job.phase = 'done';
-    job.currentTitle = '';
-    job.message = `已导出 ${notes.length} 条到桌面：${job.outputDir}`;
+    job.message = `已导出 ${notes.length} 条；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
   } finally {
     await fs.promises
       .rm(tmpDir, { recursive: true, force: true })
       .catch(() => {});
+    await fs.promises
+      .rm(exportRoot, { recursive: true, force: true })
+      .catch(() => {});
   }
 }
 
 export async function startLocalIsarExport(
-  folder: string,
-  file: string,
+  uploadPath: string,
+  originalFile: string,
 ): Promise<LocalImportJob> {
   if (currentJob?.status === 'running') {
     throw new Error('已有导出任务正在进行，请等待完成');
   }
-  const { fullPath, folderName, fileName } = resolveAccountFile(folder, file);
+  const fileName = path.basename(String(originalFile || ''));
+  if (!fileName || !/\.isar$/i.test(fileName)) {
+    throw new Error('请选择 .isar 文件');
+  }
+  if (!fs.existsSync(uploadPath)) {
+    throw new Error('上传文件不存在');
+  }
+  if (currentWorkDir) {
+    await fs.promises
+      .rm(currentWorkDir, { recursive: true, force: true })
+      .catch(() => {});
+  }
+  const workDir = await fs.promises.mkdtemp(
+    path.join(os.tmpdir(), 'isar-import-'),
+  );
+  currentWorkDir = workDir;
+  const baseName = fileName.replace(/\.isar$/i, '') || 'isar';
+  const artifactName = `isar_export_${sanitizeFileName(
+    baseName,
+    'export',
+    60,
+  )}.zip`;
+  const zipPath = path.join(workDir, artifactName);
+  currentZipPath = zipPath;
+  const exportRoot = path.join(workDir, 'export');
+
   const job: LocalImportJob = {
     id: crypto.randomUUID(),
     status: 'running',
     phase: 'starting',
-    account: folderName,
+    account: baseName,
     file: fileName,
-    outputDir: '',
     notesFound: 0,
     notesDone: 0,
     mediaTotal: 0,
     mediaDone: 0,
     mediaFailed: 0,
     currentTitle: '',
-    message: '正在启动导出…',
+    message: '正在启动解析…',
+    artifactName,
+    artifactSize: 0,
+    downloadUrl: '',
     startedAt: new Date().toISOString(),
   };
   currentJob = job;
 
-  runExport(job, fullPath, folderName).catch((err: any) => {
-    job.status = 'error';
-    job.phase = 'error';
-    job.error = err?.message || String(err);
-    job.message = `导出失败：${job.error}`;
-    job.finishedAt = new Date().toISOString();
-  });
+  runExport(job, uploadPath, workDir, exportRoot, zipPath)
+    .catch(async (err: any) => {
+      job.status = 'error';
+      job.phase = 'error';
+      job.error = err?.message || String(err);
+      job.message = `导出失败：${job.error}`;
+      job.finishedAt = new Date().toISOString();
+      currentZipPath = null;
+      await fs.promises
+        .rm(workDir, { recursive: true, force: true })
+        .catch(() => {});
+    })
+    .finally(() => {
+      fs.promises.rm(uploadPath, { force: true }).catch(() => {});
+    });
 
   return { ...job };
 }
 
 export function getLocalImportJob(): LocalImportJob | null {
   return currentJob ? { ...currentJob } : null;
+}
+
+export function getLocalImportZipPath(jobId: string): string | null {
+  if (!currentJob || currentJob.id !== jobId || currentJob.status !== 'done') {
+    return null;
+  }
+  if (!currentZipPath || !fs.existsSync(currentZipPath)) return null;
+  return currentZipPath;
 }

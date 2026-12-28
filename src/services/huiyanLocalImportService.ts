@@ -614,25 +614,13 @@ function prepareMergedUser(user: any): PreparedAlbum | null {
 
   const locations: PreparedAlbum['locations'] = [];
   const locationSeen = new Set<string>();
-  const tags: string[] = [];
-  const descParts: string[] = [];
-
-  for (const note of notes) {
-    const title = String(note?.title ?? '').trim();
-    const text = String(note?.text ?? '').trim();
-    if (title || text) {
-      const combined = [title, text].filter(Boolean).join('\n');
-      if (!descParts.includes(combined)) descParts.push(combined);
-    }
-    if (Array.isArray(note?.tags)) {
-      for (const tag of note.tags) {
-        const value = String(tag ?? '').trim();
-        if (value && !tags.includes(value)) tags.push(value);
-      }
-    }
-  }
-
   const latestNote = pickLatestNote(notes);
+  const latestTitle = String(latestNote?.title ?? '').trim();
+  const latestText = String(latestNote?.text ?? '').trim();
+  const description = [latestTitle, latestText].filter(Boolean).join('\n');
+  const tags = (Array.isArray(latestNote?.tags) ? latestNote.tags : [])
+    .map((tag: any) => String(tag ?? '').trim())
+    .filter(Boolean);
   const images: Array<{ url: string }> = [];
   const videos: PreparedAlbum['videos'] = [];
   const imageSeen = new Set<string>();
@@ -677,13 +665,7 @@ function prepareMergedUser(user: any): PreparedAlbum | null {
   }
 
   const nickname = String(user?.nickname ?? '').trim();
-  const firstTitle = notes
-    .map((note: any) =>
-      String(note?.title ?? '')
-        .split(/\r?\n/)[0]
-        .trim(),
-    )
-    .find(Boolean);
+  const firstTitle = latestTitle.split(/\r?\n/)[0].trim();
   const name = (nickname || firstTitle || account)
     .split(/\r?\n/)[0]
     .trim()
@@ -692,7 +674,7 @@ function prepareMergedUser(user: any): PreparedAlbum | null {
   return {
     account,
     name,
-    description: descParts.join('\n\n'),
+    description,
     serviceTags: normalizeServiceTags(tags),
     contact: buildMergedContact(user),
     images,

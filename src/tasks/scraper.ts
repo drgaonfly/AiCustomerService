@@ -5,15 +5,30 @@ import {
   checkHuiyanSyncSchedule,
   recoverInterruptedHuiyanSyncRuns,
 } from './cron/huiyanSync';
+import { cleanupExpiredLocalAlbums } from '../services/huiyanLocalImportService';
 import createDebug from 'debug';
 
 const debug = createDebug('cron:scraper');
+
+async function runLocalAlbumCleanup() {
+  try {
+    await cleanupExpiredLocalAlbums();
+  } catch (err: any) {
+    console.error(
+      '[cron] cleanupExpiredLocalAlbums 失败:',
+      err?.message || err,
+    );
+  }
+}
 
 async function bootstrap() {
   await setupDB();
   await setupRedis();
   await recoverInterruptedHuiyanSyncRuns();
   debug('[hookup-scraper] 连接成功，启动汇言同步定时任务...');
+
+  await runLocalAlbumCleanup();
+  cron.schedule('*/10 * * * *', runLocalAlbumCleanup);
 
   // 每分钟检查后台配置的每日同步时间（北京时间），到点触发同步
   cron.schedule('* * * * *', async () => {

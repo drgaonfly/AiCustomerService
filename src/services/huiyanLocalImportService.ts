@@ -16,6 +16,7 @@ import {
 import {
   huiyanAlbumMediaDir,
   huiyanAlbumMediaUrlPrefix,
+  removeHuiyanAlbumMediaDirs,
 } from './huiyanMediaService';
 
 const execFileAsync = promisify(execFile);
@@ -594,6 +595,7 @@ interface PreparedAlbum {
     verifyVideo?: boolean;
   }>;
   locations: Array<{ title: string; subTitle: string; coordinates: string }>;
+  createTime: string;
 }
 
 function prepareAlbumRecord(record: any): PreparedAlbum | null {
@@ -662,6 +664,7 @@ function prepareAlbumRecord(record: any): PreparedAlbum | null {
     images,
     videos,
     locations,
+    createTime: formatUnixTime(note?.createTime),
   };
 }
 
@@ -738,7 +741,8 @@ async function importPreparedAlbum(
     });
   }
 
-  const nowText = formatUnixTime(Math.floor(Date.now() / 1000));
+  const noteTimeText =
+    album.createTime || formatUnixTime(Math.floor(Date.now() / 1000));
   const profile = parseProfile(album.description);
   const raw: any = {
     id: albumId,
@@ -757,8 +761,8 @@ async function importPreparedAlbum(
     locations: album.locations,
     images: album.images,
     videos: album.videos,
-    createTime: nowText,
-    updateTime: nowText,
+    createTime: noteTimeText,
+    updateTime: noteTimeText,
     ...profile,
   };
   const now = new Date();
@@ -771,8 +775,8 @@ async function importPreparedAlbum(
     serviceTags: album.serviceTags,
     isLocal: true,
     name: album.name,
-    createTime: nowText,
-    updateTime: nowText,
+    createTime: noteTimeText,
+    updateTime: noteTimeText,
     sortTime: toAlbumSortTime(raw),
     raw,
     localMedia: { images: localImages, videos: localVideos },
@@ -849,21 +853,21 @@ async function runImport(
     }
 
     job.phase = 'importing';
-    job.message = '正在导入账号到数据库…';
+    job.message = '正在导入笔记到数据库…';
     const mediaCache = new Map<string, DownloadCacheEntry>();
     const geocodeCache = new Map<string, ReverseGeocodeResult | null>();
     for (let n = 0; n < albums.length; n++) {
       const album = albums[n];
       const title = album.name || album.account;
       job.currentTitle = title;
-      job.message = `正在导入第 ${n + 1} / ${albums.length} 个账号：${title}`;
+      job.message = `正在导入第 ${n + 1} / ${albums.length} 条笔记：${title}`;
       await importPreparedAlbum(job, album, workDir, mediaCache, geocodeCache);
       job.notesDone = n + 1;
     }
     job.currentTitle = '';
     job.status = 'done';
     job.phase = 'done';
-    job.message = `已导入 ${albums.length} 个账号到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
+    job.message = `已导入 ${albums.length} 条笔记到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
   } finally {
     await fs.promises
@@ -928,4 +932,36 @@ export async function startLocalIsarImport(
 
 export function getLocalImportJob(): LocalImportJob | null {
   return currentJob ? { ...currentJob } : null;
+}
+
+const LOCAL_ALBUM_TTL_SECONDS = 48 * 3600;
+
+export async function cleanupExpiredLocalAlbums(): Promise<number> {
+  const cutoffText = formatUnixTime(
+    Math.floor(Date.now() / 1000) - LOCAL_ALBUM_TTL_SECONDS,
+  );
+  const expired = await HuiyanAlbum.find({
+    isLocal: true,
+    createTime: { $lt: cutoffText },
+  })
+    .select('albumId province')
+    .lean();
+  const ids = expired
+    .map((d: any) => String(d.albumId || '').trim())
+    .filter(Boolean);
+  if (!ids.length) return 0;
+  const del = await HuiyanAlbum.deleteMany({
+    albumId: { $in: ids },
+    isLocal: true,
+  });
+  await removeHuiyanAlbumMediaDirs(
+    expired.map((d: any) => ({
+      albumId: String(d.albumId || ''),
+      province: d.province,
+    })),
+  );
+  console.log(
+    `[huiyan-local] 清理超过48小时的本地相册 ${del.deletedCount || 0} 条`,
+  );
+  return del.deletedCount || 0;
 }

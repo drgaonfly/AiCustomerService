@@ -95,6 +95,8 @@ for (const msg of data.Message || []) {
       }
     }
 
+    if (!locs.length) continue;
+
     if (users.has(uid)) {
       users.get(uid).media_count += images.length + videos.length;
     }

@@ -145,11 +145,11 @@ async function downloadMediaFile(
   sourceUrl: string,
   dir: string,
   prefix: string,
-): Promise<string> {
+): Promise<{ filename: string; created: boolean }> {
   await fsp.mkdir(dir, { recursive: true });
   const existing = await findExistingFile(dir, prefix);
   if (existing && (await fileExistsNonEmpty(path.join(dir, existing)))) {
-    return existing;
+    return { filename: existing, created: false };
   }
 
   let origin = '';
@@ -184,7 +184,9 @@ async function downloadMediaFile(
     const ext = extFromUrl(sourceUrl) || extFromContentType(contentType);
     const filename = `${prefix}.${ext}`;
     const finalFile = path.join(dir, filename);
-    if (await fileExistsNonEmpty(finalFile)) return filename;
+    if (await fileExistsNonEmpty(finalFile)) {
+      return { filename, created: false };
+    }
 
     let received = 0;
     const stream = res.body as any;
@@ -222,7 +224,7 @@ async function downloadMediaFile(
     if (received <= 0) throw new Error('空文件');
     await fsp.rm(finalFile, { force: true });
     await fsp.rename(tempFile, finalFile);
-    return filename;
+    return { filename, created: true };
   } catch (err: any) {
     await fsp.rm(tempFile, { force: true }).catch(() => {});
     const reason =
@@ -261,6 +263,7 @@ async function cacheMediaList(
   dir: string,
   kind: 'img' | 'vid',
   onProgress?: HuiyanMediaProgress,
+  onFileCreated?: (filePath: string) => void,
 ): Promise<{ urls: string[]; files: Set<string> }> {
   const media = Array.isArray(list) ? list : [];
   const urls: string[] = new Array(media.length).fill('');
@@ -277,11 +280,12 @@ async function cacheMediaList(
         .slice(0, 12);
       const prefix = `${kind}-${index}-${hash}`;
       try {
-        const filename = await withDownloadSlot(() =>
+        const { filename, created } = await withDownloadSlot(() =>
           downloadMediaFile(sourceUrl, dir, prefix),
         );
         files.add(filename);
         urls[index] = `${urlPrefix}/${filename}`;
+        if (created) onFileCreated?.(path.join(dir, filename));
       } catch (err: any) {
         debug(
           '专辑 %s 下载%s失败: %s (%s)',
@@ -321,6 +325,7 @@ export async function cacheHuiyanAlbumMedia(
   albumId: string,
   province?: unknown,
   onProgress?: HuiyanMediaProgress,
+  onFileCreated?: (filePath: string) => void,
 ): Promise<HuiyanLocalMedia> {
   if (!albumId) return { images: [], videos: [] };
   const dir = albumDir(province, albumId);
@@ -333,8 +338,24 @@ export async function cacheHuiyanAlbumMedia(
   }
 
   const [images, videos] = await Promise.all([
-    cacheMediaList(rawItem?.images, albumId, province, dir, 'img', onProgress),
-    cacheMediaList(rawItem?.videos, albumId, province, dir, 'vid', onProgress),
+    cacheMediaList(
+      rawItem?.images,
+      albumId,
+      province,
+      dir,
+      'img',
+      onProgress,
+      onFileCreated,
+    ),
+    cacheMediaList(
+      rawItem?.videos,
+      albumId,
+      province,
+      dir,
+      'vid',
+      onProgress,
+      onFileCreated,
+    ),
   ]);
   const keep = new Set<string>([...images.files, ...videos.files]);
   await pruneAlbumDir(dir, keep);

@@ -33,9 +33,9 @@ function renderMcRuns(history) {
           ? `${Math.min(100, Math.round((current / total) * 100))}%`
           : "-";
       const subParts = [
-        `扫描 ${total}`,
+        `本轮新增 ${total}`,
         `压缩 ${r.compressed ?? 0}`,
-        `跳过 ${r.skipped ?? 0}（已压缩/已达标）`,
+        `跳过 ${r.skipped ?? 0}（已达标/无需压缩）`,
         r.failed ? `失败 ${r.failed}` : "",
         `节省 ${fmtBytes(r.savedBytes)}`,
         `耗时 ${fmtDuration(r.durationMs ?? r.elapsedMs)}`,
@@ -74,7 +74,7 @@ function renderMediaCompress(data) {
     $("mcBar").style.width = "0%";
     $("mcProgressNum").textContent = "0 / 0";
     $("mcStats").innerHTML = "";
-    $("mcTaskHint").textContent = "暂无压缩任务，同步或本地导入完成后会自动压缩";
+    $("mcTaskHint").textContent = "暂无压缩任务，同步或本地导入有新文件时自动压缩";
     $("mcError").hidden = true;
     return;
   }
@@ -95,8 +95,9 @@ function renderMediaCompress(data) {
     : `${current} / …`;
 
   const statParts = [
+    `<span class="stat">本轮新增媒体<b>${total}</b></span>`,
     `<span class="stat">已压缩<b>${task.compressed ?? 0}</b></span>`,
-    `<span class="stat">跳过（已压缩/已达标）<b>${task.skipped ?? 0}</b></span>`,
+    `<span class="stat">跳过（已达标/无需压缩）<b>${task.skipped ?? 0}</b></span>`,
     `<span class="stat">失败<b>${task.failed ?? 0}</b></span>`,
     `<span class="stat">本轮节省<b>${esc(fmtBytes(task.savedBytes))}</b></span>`,
     `<span class="stat">触发<b>${task.trigger === "schedule" ? "定时" : "入库触发"}</b></span>`,
@@ -110,9 +111,9 @@ function renderMediaCompress(data) {
 
   let hint = "";
   if (task.status === "running") {
-    hint = "正在扫描并压缩媒体文件；已压缩或已达标（图片最长边≤1080 且 ≤500KB，视频≤720P 且 ≤20MB）的文件会跳过，不会重复压缩。";
+    hint = "只处理本轮新增的媒体文件，不会重新扫描历史文件；已达标（图片最长边≤1080 且 ≤500KB，视频≤720P 且 ≤20MB）的文件会跳过。";
   } else if (task.status === "success") {
-    hint = `本轮完成：扫描 ${total} 个媒体，压缩 ${task.compressed ?? 0} 个，跳过 ${task.skipped ?? 0} 个（已压缩或已达标），失败 ${task.failed ?? 0} 个，节省 ${fmtBytes(task.savedBytes)}。`;
+    hint = `本轮完成：处理新增媒体 ${total} 个，压缩 ${task.compressed ?? 0} 个，跳过 ${task.skipped ?? 0} 个（已达标或无需压缩），失败 ${task.failed ?? 0} 个，节省 ${fmtBytes(task.savedBytes)}。`;
   } else if (task.status === "failed") {
     hint = "任务失败，已处理的数据不受影响；下次入库触发后会继续处理。";
   }

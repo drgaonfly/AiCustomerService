@@ -245,7 +245,7 @@
           <button type="button" id="refreshMediaCompress">刷新</button>
         </span>
       </h2>
-      <div class="hint" style="line-height:1.6">数据同步或本地导入完成入库后自动触发压缩；图片最长边压到 1080（≤500KB 且尺寸达标则跳过），视频压到 720P（≤20MB 且尺寸达标则跳过）；已压缩或已达标的文件记作「跳过」，不会重复压缩。</div>
+      <div class="hint" style="line-height:1.6">数据同步或本地导入有新下载的媒体文件时自动触发压缩，每轮只处理本次新增文件，不会重复扫描历史媒体；图片最长边压到 1080（≤500KB 且尺寸达标则跳过），视频压到 720P（≤20MB 且尺寸达标则跳过）。</div>
     </section>
 
     <section class="card">
@@ -458,7 +458,7 @@ function fmtTime(iso) {
 <script src="/admin/config.js?v=20261218-1"></script>
 <script src="/admin/bots.js?v=20261218-6"></script>
 <script src="/admin/sync.js?v=20261229-1"></script>
-<script src="/admin/media-compress.js?v=20261229-5"></script>
+<script src="/admin/media-compress.js?v=20261229-6"></script>
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261229-2"></script>

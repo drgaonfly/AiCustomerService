@@ -354,6 +354,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
   let removed = Number(existing?.removed) || 0;
   let skipped = Number(existing?.skipped) || 0;
   let batches = Number(existing?.batches) || 0;
+  const mediaFiles = new Set<string>();
 
   const stats = (): RunStats => ({
     current,
@@ -436,6 +437,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
                 doc.albumId,
                 doc.province,
                 renewLease,
+                (filePath) => mediaFiles.add(filePath),
               );
             }),
           );
@@ -568,7 +570,9 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     console.log(
       `[huiyan-sync] run=${runId} 同步完成，共 ${current} 条，保存 ${saved} 条（新增 ${created}，更新 ${updated}），清理 ${removed} 条`,
     );
-    triggerMediaCompressAfterIngest('同步完成');
+    if (mediaFiles.size) {
+      triggerMediaCompressAfterIngest('同步完成', Array.from(mediaFiles));
+    }
   } catch (err: any) {
     const finishedAt = new Date();
     const message = String(err?.message || err);

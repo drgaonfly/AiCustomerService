@@ -696,6 +696,7 @@ async function importPreparedAlbum(
   workDir: string,
   mediaCache: Map<string, DownloadCacheEntry>,
   geocodeCache: Map<string, ReverseGeocodeResult | null>,
+  mediaFiles: Set<string>,
 ): Promise<void> {
   const albumId = album.account;
   const loc = album.locations[0] || {
@@ -737,9 +738,11 @@ async function importPreparedAlbum(
       )}`;
       const destPath = path.join(dir, filename);
       let ok = false;
+      let existed = false;
       try {
         const stat = await fs.promises.stat(destPath);
         ok = stat.isFile() && stat.size > 0;
+        existed = ok;
       } catch {
         ok = false;
       }
@@ -754,6 +757,7 @@ async function importPreparedAlbum(
       }
       if (ok) {
         const localUrl = `${urlPrefix}/${filename}`;
+        if (!existed) mediaFiles.add(destPath);
         if (task.kind === 'img') localImages[task.index] = localUrl;
         else localVideos[task.index] = localUrl;
         job.mediaDone += 1;
@@ -878,12 +882,20 @@ async function runImport(
     job.message = '正在导入笔记到数据库…';
     const mediaCache = new Map<string, DownloadCacheEntry>();
     const geocodeCache = new Map<string, ReverseGeocodeResult | null>();
+    const mediaFiles = new Set<string>();
     for (let n = 0; n < albums.length; n++) {
       const album = albums[n];
       const title = album.name || album.account;
       job.currentTitle = title;
       job.message = `正在导入第 ${n + 1} / ${albums.length} 条笔记：${title}`;
-      await importPreparedAlbum(job, album, workDir, mediaCache, geocodeCache);
+      await importPreparedAlbum(
+        job,
+        album,
+        workDir,
+        mediaCache,
+        geocodeCache,
+        mediaFiles,
+      );
       job.notesDone = n + 1;
     }
     job.currentTitle = '';
@@ -891,7 +903,9 @@ async function runImport(
     job.phase = 'done';
     job.message = `已导入 ${albums.length} 条笔记到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
-    triggerMediaCompressAfterIngest('本地导入完成');
+    if (mediaFiles.size) {
+      triggerMediaCompressAfterIngest('本地导入完成', Array.from(mediaFiles));
+    }
   } finally {
     await fs.promises
       .rm(tmpDir, { recursive: true, force: true })

@@ -231,7 +231,7 @@ async function updateRunSafe(runId: string, patch: any) {
   }
 }
 
-async function executeCompress(runId: string) {
+async function executeCompress(runId: string, targetFiles?: string[]) {
   const startedMs = Date.now();
   const rootDir = HUIYAN_MEDIA_TMP_ROOT;
   let total = 0;
@@ -287,12 +287,24 @@ async function executeCompress(runId: string) {
     const recordMap = new Map<string, any>();
     for (const rec of records) recordMap.set(String(rec.path), rec);
 
-    const files: string[] = [];
-    await walkFiles(rootDir, files);
-    const mediaFiles = files.filter((file) => {
+    const rootResolved = path.resolve(rootDir);
+    const isMediaFile = (file: string) => {
       const ext = path.extname(file).toLowerCase();
       return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext);
-    });
+    };
+    let mediaFiles: string[];
+    if (targetFiles?.length) {
+      mediaFiles = Array.from(new Set(targetFiles))
+        .map((file) => path.resolve(file))
+        .filter(
+          (file) =>
+            file.startsWith(rootResolved + path.sep) && isMediaFile(file),
+        );
+    } else {
+      const files: string[] = [];
+      await walkFiles(rootDir, files);
+      mediaFiles = files.filter(isMediaFile);
+    }
     total = mediaFiles.length;
     await flush(true);
 
@@ -505,7 +517,10 @@ export class MediaCompressBusyError extends Error {
   }
 }
 
-export async function startMediaCompressRun(trigger: MediaCompressRunTrigger) {
+export async function startMediaCompressRun(
+  trigger: MediaCompressRunTrigger,
+  targetFiles?: string[],
+) {
   await HuiyanMediaCompressRun.updateMany(
     {
       status: 'running',
@@ -536,7 +551,7 @@ export async function startMediaCompressRun(trigger: MediaCompressRunTrigger) {
   }
 
   const runId = String(run._id);
-  executeCompress(runId).catch((err: any) => {
+  executeCompress(runId, targetFiles).catch((err: any) => {
     console.error(
       `[media-compress] run=${runId} 执行异常:`,
       err?.message || err,
@@ -545,11 +560,14 @@ export async function startMediaCompressRun(trigger: MediaCompressRunTrigger) {
   return run;
 }
 
-export function triggerMediaCompressAfterIngest(reason: string) {
+export function triggerMediaCompressAfterIngest(
+  reason: string,
+  targetFiles?: string[],
+) {
   void (async () => {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       try {
-        const run: any = await startMediaCompressRun('manual');
+        const run: any = await startMediaCompressRun('manual', targetFiles);
         console.log(`[media-compress] ${reason}后触发压缩（run=${run?._id}）`);
         return;
       } catch (err) {

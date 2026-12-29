@@ -10,6 +10,7 @@ export interface IHuiyanAlbum extends Document {
   isLocal: boolean;
   name?: string;
   createTime?: string;
+  receivedTime?: string;
   updateTime?: string;
   sortTime: Date;
   raw: any;
@@ -34,6 +35,7 @@ const huiyanAlbumSchema = new Schema<IHuiyanAlbum>(
     isLocal: { type: Boolean, default: false, index: true },
     name: { type: String, default: '' },
     createTime: { type: String },
+    receivedTime: { type: String, default: '' },
     updateTime: { type: String },
     sortTime: { type: Date, default: () => new Date(0), index: true },
     raw: { type: Schema.Types.Mixed, required: true },

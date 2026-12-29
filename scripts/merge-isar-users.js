@@ -99,9 +99,16 @@ for (const msg of data.Message || []) {
       users.get(uid).media_count += images.length + videos.length;
     }
 
+    const toUnixSeconds = (value) => {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+    };
+    const receivedTime = toUnixSeconds(msg.createTime);
     const note = {
       msgId: msg.msgId,
-      createTime: Number(noteObj.createTime) || Number(msg.createTime) || 0,
+      createTime: toUnixSeconds(noteObj.createTime) || receivedTime,
+      receivedTime: receivedTime || toUnixSeconds(noteObj.createTime),
       pairId: msg.pairId,
       sender: msg.sender,
       tags: noteObj.tags || [],
@@ -127,7 +134,10 @@ for (const [uid, user] of users.entries()) {
   const account = String((user && user.account) ?? "").trim();
   if (!account) continue;
   const notes = (notesBySender.get(uid) || [])
-    .filter((note) => Number(note.createTime) > 0 && Number(note.createTime) >= minNoteTime)
+    .filter((note) => {
+      const t = Number(note.receivedTime) || Number(note.createTime);
+      return t > 0 && t >= minNoteTime;
+    })
     .sort((a, b) => {
       const diff = Number(a.createTime) - Number(b.createTime);
       if (diff !== 0) return diff;

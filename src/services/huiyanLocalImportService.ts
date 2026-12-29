@@ -618,6 +618,7 @@ interface PreparedAlbum {
   }>;
   locations: Array<{ title: string; subTitle: string; coordinates: string }>;
   createTime: string;
+  receivedTime: string;
 }
 
 function prepareAlbumRecord(record: any): PreparedAlbum | null {
@@ -687,6 +688,8 @@ function prepareAlbumRecord(record: any): PreparedAlbum | null {
     videos,
     locations,
     createTime: formatUnixTime(note?.createTime),
+    receivedTime:
+      formatUnixTime(note?.receivedTime) || formatUnixTime(note?.createTime),
   };
 }
 
@@ -769,6 +772,7 @@ async function importPreparedAlbum(
 
   const noteTimeText =
     album.createTime || formatUnixTime(Math.floor(Date.now() / 1000));
+  const receivedTimeText = album.receivedTime || noteTimeText;
   const profile = parseProfile(album.description);
   const raw: any = {
     id: albumId,
@@ -802,6 +806,7 @@ async function importPreparedAlbum(
     isLocal: true,
     name: album.name,
     createTime: noteTimeText,
+    receivedTime: receivedTimeText,
     updateTime: noteTimeText,
     sortTime: toAlbumSortTime(raw),
     raw,
@@ -873,7 +878,7 @@ async function runImport(
     if (!albums.length) {
       job.status = 'done';
       job.phase = 'done';
-      job.message = '该文件中没有 48 小时内发布的笔记';
+      job.message = '该文件中没有 48 小时内收到的笔记';
       job.finishedAt = new Date().toISOString();
       return;
     }
@@ -977,12 +982,13 @@ export async function cleanupExpiredLocalAlbums(): Promise<number> {
   const cutoffText = formatUnixTime(
     Math.floor(Date.now() / 1000) - LOCAL_ALBUM_TTL_SECONDS,
   );
-  const expired = await HuiyanAlbum.find({
-    isLocal: true,
-    createTime: { $lt: cutoffText },
-  })
-    .select('albumId province')
+  const localDocs = await HuiyanAlbum.find({ isLocal: true })
+    .select('albumId province createTime receivedTime')
     .lean();
+  const expired = localDocs.filter((d: any) => {
+    const timeText = String(d.receivedTime || d.createTime || '').trim();
+    return Boolean(timeText) && timeText < cutoffText;
+  });
   const ids = expired
     .map((d: any) => String(d.albumId || '').trim())
     .filter(Boolean);

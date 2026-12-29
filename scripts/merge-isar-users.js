@@ -130,9 +130,20 @@ function noteSortKey(note) {
   return String((note && note.msgId) ?? "").replace(/\D/g, "");
 }
 
+function noteContentKey(note) {
+  return JSON.stringify({
+    title: note.title || "",
+    text: note.text || "",
+    images: note.images || [],
+    videos: (note.videos || []).map((item) => (item && item.url) || ""),
+    locations: note.locations || [],
+  });
+}
+
 for (const [uid, user] of users.entries()) {
   const account = String((user && user.account) ?? "").trim();
   if (!account) continue;
+  const seenNoteKeys = new Set();
   const notes = (notesBySender.get(uid) || [])
     .filter((note) => {
       const t = Number(note.receivedTime) || Number(note.createTime);
@@ -145,6 +156,12 @@ for (const [uid, user] of users.entries()) {
       const kb = noteSortKey(b);
       if (ka.length !== kb.length) return ka.length - kb.length;
       return ka < kb ? -1 : ka > kb ? 1 : 0;
+    })
+    .filter((note) => {
+      const key = noteContentKey(note);
+      if (seenNoteKeys.has(key)) return false;
+      seenNoteKeys.add(key);
+      return true;
     });
   notes.forEach((note, index) => {
     merged.push({

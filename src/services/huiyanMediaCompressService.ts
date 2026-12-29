@@ -329,7 +329,9 @@ async function executeCompress(
           let meta: sharp.Metadata = {};
           try {
             meta = await sharp(file, { failOn: 'none' }).metadata();
-          } catch {}
+          } catch {
+            // 元数据读取失败时继续尝试压缩
+          }
           const maxEdge = Math.max(meta.width || 0, meta.height || 0);
           if (maxEdge <= IMAGE_MAX_DIM && stat.size <= IMAGE_SKIP_MAX_BYTES) {
             continue;

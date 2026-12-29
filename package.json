@@ -68,6 +68,7 @@
     "test": "jest --coverage",
     "test:watch": "jest --watch",
     "ts.check": "tsc --project tsconfig.json",
+    "local-import-agent": "node scripts/local-import-agent.js",
     "add-build": "git add dist",
     "seed": "npx ts-node src/utils/seed.ts",
     "cron": "npx ts-node src/tasks/index.ts",

@@ -31,6 +31,7 @@ import {
   uploadLocalImportFile,
   startLocalImport,
   getLocalImportStatus,
+  getLocalImportHistory,
 } from '../controllers/huiyanLocalImportController';
 import { getMediaCompressState } from '../controllers/huiyanMediaCompressController';
 
@@ -62,6 +63,7 @@ router.get('/analytics', getAnalytics);
 router.get('/albums/lookup', lookupHuiyanAlbum);
 router.post('/local-import/import', uploadLocalImportFile, startLocalImport);
 router.get('/local-import/status', getLocalImportStatus);
+router.get('/local-import/history', getLocalImportHistory);
 router.get('/media-compress', getMediaCompressState);
 
 export default router;

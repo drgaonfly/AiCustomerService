@@ -124,7 +124,16 @@ for (const msg of data.Message || []) {
 }
 
 const merged = [];
-const minNoteTime = Math.floor(Date.now() / 1000) - 48 * 3600;
+const startArg = process.argv[4];
+const endArg = process.argv[5];
+const hasStart =
+  startArg !== undefined && startArg !== "" && Number.isFinite(Number(startArg));
+const hasEnd =
+  endArg !== undefined && endArg !== "" && Number.isFinite(Number(endArg));
+const minNoteTime = hasStart
+  ? Number(startArg)
+  : Math.floor(Date.now() / 1000) - 48 * 3600;
+const maxNoteTime = hasEnd ? Number(endArg) : Number.POSITIVE_INFINITY;
 
 function noteSortKey(note) {
   return String((note && note.msgId) ?? "").replace(/\D/g, "");
@@ -147,7 +156,7 @@ for (const [uid, user] of users.entries()) {
   const notes = (notesBySender.get(uid) || [])
     .filter((note) => {
       const t = Number(note.receivedTime) || Number(note.createTime);
-      return t > 0 && t >= minNoteTime;
+      return t > 0 && t >= minNoteTime && t <= maxNoteTime;
     })
     .sort((a, b) => {
       const diff = Number(a.createTime) - Number(b.createTime);
@@ -179,4 +188,4 @@ for (const [uid, user] of users.entries()) {
 }
 
 fs.writeFileSync(outputPath, JSON.stringify(merged, null, 2), "utf8");
-console.log(`Wrote ${merged.length} albums (notes in last 48h) to ${outputPath}`);
+console.log(`Wrote ${merged.length} albums (notes in selected time range) to ${outputPath}`);

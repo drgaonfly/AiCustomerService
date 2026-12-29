@@ -274,13 +274,27 @@
           <span id="localDirStatus" class="status">连接中…</span>
         </span>
       </h2>
-      <div class="hint">本地小助手读取预设目录：<span class="local-preset-path" id="copyPresetPath" title="点击复制">%APPDATA%\com.huiyan.app\v3\data</span>。在本机双击本地导入小助手 exe 启动（开发时可运行 <b>start-local-import-agent.bat</b>），保持窗口开启；后台连接后勾选一个或多个账号，点击「启动自动导入」。启动后页面保持打开，小助手会实时监听所选 ISAR 更新并通知页面自动上传解码导入（仅取 48 小时内发布的笔记）。</div>
+      <div class="hint">本地小助手读取预设目录：<span class="local-preset-path" id="copyPresetPath" title="点击复制">%APPDATA%\com.huiyan.app\v3\data</span>。在本机双击本地导入小助手 exe 启动（开发时可运行 <b>start-local-import-agent.bat</b>），保持窗口开启；连接后勾选一个或多个账号，选择大圈/中圈并填写最近多少分钟，点击「开始导入」，仅导入该时间范围内收到的笔记。</div>
       <div class="hint" id="localDirInfo"></div>
       <div class="hint" id="localAgentHelp" hidden>本地小助手未运行：请在本机双击本地导入小助手 exe（开发环境可双击 <b>start-local-import-agent.bat</b>），然后点刷新。若已启动仍连不上，请允许浏览器访问本机 127.0.0.1。</div>
       <div class="bot-list local-account-list" id="localAccountList"><div class="empty">连接本地小助手…</div></div>
+      <div class="grid2" style="margin-top:12px;margin-bottom:12px">
+        <div class="row">
+          <label class="f">上传到</label>
+          <div class="tag-checks" id="localImportPriceTag">
+            <label class="tag-check"><input type="radio" name="localImportPriceTag" value="2" checked /> 大圈</label>
+            <label class="tag-check"><input type="radio" name="localImportPriceTag" value="1" /> 中圈</label>
+          </div>
+        </div>
+        <div class="row">
+          <label class="f" for="localImportMinutes">最近多少分钟内</label>
+          <input type="number" id="localImportMinutes" min="1" step="1" value="10" />
+          <div class="hint">例如填 10：当前 8:30 时只导入 8:20～8:30 收到的笔记</div>
+        </div>
+      </div>
       <div class="foot">
         <button type="button" id="refreshLocalAccounts" style="padding:6px 12px;font-size:12.5px">刷新</button>
-        <button type="button" class="gold" id="toggleLocalHelper" disabled>启动自动导入</button>
+        <button type="button" class="gold" id="startLocalImportBtn" disabled>开始导入</button>
         <span class="hint" style="margin:0" id="localExportHint">请先启动本地小助手并连接</span>
       </div>
       <div class="hint" id="localUploadHint"></div>
@@ -297,6 +311,15 @@
       <div class="hint" id="localJobCurrent"></div>
       <div class="now" id="localJobMessage" hidden></div>
       <div class="now warn" id="localJobError" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>导入记录
+        <span class="sync-actions">
+          <button type="button" id="refreshLocalImportRuns">刷新</button>
+        </span>
+      </h2>
+      <div class="run-list" id="localImportRuns"><div class="empty">加载中…</div></div>
     </section>
   </div>
   <div id="tab-analytics" class="tab-panel">
@@ -462,6 +485,6 @@ function fmtTime(iso) {
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261229-2"></script>
-<script src="/admin/local-import.js?v=20261229-17"></script>
+<script src="/admin/local-import.js?v=20261229-20"></script>
 <script src="/admin/admin.js?v=20261229-1"></script></body>
 </html>

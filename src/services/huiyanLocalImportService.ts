@@ -8,6 +8,9 @@ import HuiyanAlbum, {
   normalizeServiceTags,
   toAlbumSortTime,
 } from '../models/huiyanAlbum';
+import HuiyanLocalImportRun, {
+  ILocalImportRegion,
+} from '../models/huiyanLocalImportRun';
 import { CHINA_PROVINCE_CITIES } from '../constants/chinaRegions';
 import {
   reverseGeocodeCoordinates,
@@ -74,6 +77,10 @@ export interface LocalImportJob {
   phase: string;
   account: string;
   file: string;
+  priceTag: number;
+  windowMinutes: number;
+  windowStart: number;
+  windowEnd: number;
   notesFound: number;
   notesDone: number;
   mediaTotal: number;
@@ -700,7 +707,7 @@ async function importPreparedAlbum(
   mediaCache: Map<string, DownloadCacheEntry>,
   geocodeCache: Map<string, ReverseGeocodeResult | null>,
   mediaFiles: Set<string>,
-): Promise<void> {
+): Promise<RegionInfo> {
   const albumId = album.account;
   const loc = album.locations[0] || {
     title: '',
@@ -779,7 +786,7 @@ async function importPreparedAlbum(
     name: album.name,
     description: album.description,
     serviceTags: album.serviceTags,
-    priceTag: 2,
+    priceTag: job.priceTag,
     province: region.province,
     city: region.city,
     area: region.area,
@@ -798,7 +805,7 @@ async function importPreparedAlbum(
   const now = new Date();
   const doc: any = {
     albumId,
-    priceTag: 2,
+    priceTag: job.priceTag,
     province: region.province,
     city: region.city,
     area: region.area,
@@ -822,6 +829,38 @@ async function importPreparedAlbum(
     },
     { upsert: true },
   );
+  return region;
+}
+
+async function recordLocalImportRun(
+  job: LocalImportJob,
+  regions: ILocalImportRegion[],
+  status: 'success' | 'failed',
+): Promise<void> {
+  try {
+    const startedAt = new Date(job.startedAt);
+    const finishedAt = job.finishedAt ? new Date(job.finishedAt) : new Date();
+    await HuiyanLocalImportRun.create({
+      account: job.account,
+      file: job.file,
+      status,
+      priceTag: job.priceTag,
+      windowMinutes: job.windowMinutes,
+      noteCount: job.notesDone,
+      mediaDone: job.mediaDone,
+      mediaTotal: job.mediaTotal,
+      mediaFailed: job.mediaFailed,
+      regions,
+      startedAt,
+      finishedAt,
+      durationMs: Math.max(0, finishedAt.getTime() - startedAt.getTime()),
+      error: job.error,
+    });
+  } catch (err: any) {
+    console.error(
+      `[huiyan-local] 记录导入结果失败：${err?.message || String(err)}`,
+    );
+  }
 }
 
 async function runImport(
@@ -848,7 +887,13 @@ async function runImport(
     const albumsPath = path.join(workDir, 'recent_albums.json');
     await execFileAsync(
       process.execPath,
-      [mergeScript, decodedPath, albumsPath],
+      [
+        mergeScript,
+        decodedPath,
+        albumsPath,
+        String(job.windowStart),
+        String(job.windowEnd),
+      ],
       { cwd: workDir, maxBuffer: 50 * 1024 * 1024 },
     );
 
@@ -876,10 +921,11 @@ async function runImport(
       0,
     );
     if (!albums.length) {
+      job.message = `该文件中没有最近 ${job.windowMinutes} 分钟内收到的笔记`;
+      job.finishedAt = new Date().toISOString();
+      await recordLocalImportRun(job, [], 'success');
       job.status = 'done';
       job.phase = 'done';
-      job.message = '该文件中没有 48 小时内收到的笔记';
-      job.finishedAt = new Date().toISOString();
       return;
     }
 
@@ -888,12 +934,13 @@ async function runImport(
     const mediaCache = new Map<string, DownloadCacheEntry>();
     const geocodeCache = new Map<string, ReverseGeocodeResult | null>();
     const mediaFiles = new Set<string>();
+    const regionCounts = new Map<string, ILocalImportRegion>();
     for (let n = 0; n < albums.length; n++) {
       const album = albums[n];
       const title = album.name || album.account;
       job.currentTitle = title;
       job.message = `正在导入第 ${n + 1} / ${albums.length} 条笔记：${title}`;
-      await importPreparedAlbum(
+      const region = await importPreparedAlbum(
         job,
         album,
         workDir,
@@ -901,13 +948,28 @@ async function runImport(
         geocodeCache,
         mediaFiles,
       );
+      const key = `${region.province}|${region.city}`;
+      const stat = regionCounts.get(key);
+      if (stat) stat.count += 1;
+      else {
+        regionCounts.set(key, {
+          province: region.province,
+          city: region.city,
+          count: 1,
+        });
+      }
       job.notesDone = n + 1;
     }
     job.currentTitle = '';
-    job.status = 'done';
-    job.phase = 'done';
     job.message = `已导入 ${albums.length} 条笔记到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
+    await recordLocalImportRun(
+      job,
+      Array.from(regionCounts.values()),
+      'success',
+    );
+    job.status = 'done';
+    job.phase = 'done';
     if (mediaFiles.size) {
       triggerMediaCompressAfterIngest('本地导入完成', Array.from(mediaFiles));
     }
@@ -921,6 +983,7 @@ async function runImport(
 export async function startLocalIsarImport(
   uploadPath: string,
   originalFile: string,
+  options: { priceTag: number; windowMinutes: number },
 ): Promise<LocalImportJob> {
   if (currentJob?.status === 'running') {
     throw new Error('已有导入任务正在进行，请等待完成');
@@ -936,6 +999,8 @@ export async function startLocalIsarImport(
     path.join(os.tmpdir(), 'isar-import-'),
   );
   const baseName = fileName.replace(/\.isar$/i, '') || 'account';
+  const windowEnd = Math.floor(Date.now() / 1000);
+  const windowStart = windowEnd - Math.round(options.windowMinutes * 60);
 
   const job: LocalImportJob = {
     id: crypto.randomUUID(),
@@ -943,6 +1008,10 @@ export async function startLocalIsarImport(
     phase: 'starting',
     account: baseName,
     file: fileName,
+    priceTag: options.priceTag,
+    windowMinutes: options.windowMinutes,
+    windowStart,
+    windowEnd,
     notesFound: 0,
     notesDone: 0,
     mediaTotal: 0,
@@ -955,12 +1024,13 @@ export async function startLocalIsarImport(
   currentJob = job;
 
   runImport(job, uploadPath, workDir)
-    .catch((err: any) => {
-      job.status = 'error';
+    .catch(async (err: any) => {
       job.phase = 'error';
       job.error = err?.message || String(err);
       job.message = `导入失败：${job.error}`;
       job.finishedAt = new Date().toISOString();
+      await recordLocalImportRun(job, [], 'failed');
+      job.status = 'error';
     })
     .finally(async () => {
       await fs.promises

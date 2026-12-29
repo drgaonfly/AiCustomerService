@@ -8,6 +8,7 @@ import {
   getLocalImportJob,
   startLocalIsarImport,
 } from '../services/huiyanLocalImportService';
+import HuiyanLocalImportRun from '../models/huiyanLocalImportRun';
 
 const uploadDir = path.join(os.tmpdir(), 'huiyan-isar-uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -57,7 +58,18 @@ export async function startLocalImport(req: Request, res: Response) {
     if (!/\.isar$/i.test(originalName)) {
       throw new Error('请选择 .isar 文件');
     }
-    const job = await startLocalIsarImport(file.path, originalName);
+    const priceTag = Number(req.body?.priceTag);
+    if (priceTag !== 1 && priceTag !== 2) {
+      throw new Error('请选择上传到大圈或中圈');
+    }
+    const windowMinutes = Number(req.body?.windowMinutes);
+    if (!Number.isFinite(windowMinutes) || windowMinutes <= 0) {
+      throw new Error('请输入有效的分钟数');
+    }
+    const job = await startLocalIsarImport(file.path, originalName, {
+      priceTag,
+      windowMinutes,
+    });
     res.json({ success: true, data: { job } });
   } catch (err: any) {
     await fs.promises.rm(file.path, { force: true }).catch(() => {});
@@ -70,4 +82,19 @@ export async function startLocalImport(req: Request, res: Response) {
 
 export async function getLocalImportStatus(_req: Request, res: Response) {
   res.json({ success: true, data: { job: getLocalImportJob() } });
+}
+
+export async function getLocalImportHistory(_req: Request, res: Response) {
+  try {
+    const docs = await HuiyanLocalImportRun.find({})
+      .sort({ startedAt: -1 })
+      .limit(30)
+      .lean();
+    res.json({ success: true, data: { history: docs } });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: `加载导入记录失败：${err?.message || err}`,
+    });
+  }
 }

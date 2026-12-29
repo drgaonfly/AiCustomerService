@@ -8,11 +8,6 @@ const PORT = Number(process.env.LOCAL_IMPORT_PORT) || 17888;
 const AGENT_TOKEN = 'li_9f3c2a7e1b6d4f80a5c2e7d1b9f0436c';
 
 const countCache = new Map();
-const sseClients = new Set();
-let scanning = false;
-let rootWatcher = null;
-let scanDebounceTimer = null;
-let snapshot = { rootPath: localDataRoot(), accounts: [], scannedAt: '', error: '' };
 
 function localDataRoot() {
   if (process.env.LOCAL_IMPORT_ROOT) return process.env.LOCAL_IMPORT_ROOT;
@@ -205,82 +200,6 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function snapshotPayload() {
-  if (snapshot.error) {
-    return { success: false, message: snapshot.error };
-  }
-  return {
-    success: true,
-    data: {
-      rootPath: snapshot.rootPath,
-      accounts: snapshot.accounts,
-      scannedAt: snapshot.scannedAt,
-    },
-  };
-}
-
-function writeSseSnapshot(res) {
-  res.write(`event: snapshot\ndata: ${JSON.stringify(snapshotPayload())}\n\n`);
-}
-
-function broadcastSnapshot() {
-  for (const res of sseClients) {
-    try {
-      writeSseSnapshot(res);
-    } catch {
-      sseClients.delete(res);
-    }
-  }
-}
-
-async function scanNow() {
-  if (scanning) return snapshot;
-  scanning = true;
-  try {
-    const data = await listLocalAccountFiles();
-    snapshot = {
-      rootPath: data.rootPath,
-      accounts: data.accounts,
-      scannedAt: new Date().toISOString(),
-      error: '',
-    };
-  } catch (err) {
-    snapshot = {
-      rootPath: localDataRoot(),
-      accounts: [],
-      scannedAt: new Date().toISOString(),
-      error: err?.message || '读取本地目录失败',
-    };
-  } finally {
-    scanning = false;
-    broadcastSnapshot();
-  }
-  return snapshot;
-}
-
-function scheduleScan() {
-  if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
-  scanDebounceTimer = setTimeout(() => {
-    scanDebounceTimer = null;
-    void scanNow();
-  }, 400);
-}
-
-function startRootWatcher() {
-  const root = localDataRoot();
-  try {
-    rootWatcher = fs.watch(root, { recursive: true }, (_eventType, filename) => {
-      if (filename && !/\.isar$/i.test(String(filename))) return;
-      scheduleScan();
-    });
-    rootWatcher.on('error', (err) => {
-      console.error(`目录监听异常：${err?.message || err}`);
-    });
-  } catch (err) {
-    console.error(`无法监听目录 ${root}：${err?.message || err}`);
-  }
-}
-
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(req, res);
   if (req.method === 'OPTIONS') {
@@ -299,33 +218,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/health') {
       sendJson(res, 200, {
         success: true,
-        data: {
-          rootPath: localDataRoot(),
-          scannedAt: snapshot.scannedAt,
-        },
+        data: { rootPath: localDataRoot() },
       });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/accounts') {
-      if (url.searchParams.get('refresh') === '1' || !snapshot.scannedAt) {
-        await scanNow();
-      }
-      const payload = snapshotPayload();
-      sendJson(res, payload.success ? 200 : 400, payload);
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/events') {
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.setHeader('Connection', 'keep-alive');
-      res.flushHeaders?.();
-      res.write(': connected\n\n');
-      sseClients.add(res);
-      if (snapshot.scannedAt) writeSseSnapshot(res);
-      req.on('close', () => {
-        sseClients.delete(res);
-      });
+      const data = await listLocalAccountFiles();
+      sendJson(res, 200, { success: true, data });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/file') {
@@ -368,6 +267,4 @@ server.listen(PORT, HOST, () => {
   console.log(`监听地址：http://${HOST}:${PORT}`);
   console.log(`读取目录：${localDataRoot()}`);
   console.log('请保持此窗口开启；在后台「本地导入」页点击刷新即可连接。');
-  void scanNow();
-  startRootWatcher();
 });

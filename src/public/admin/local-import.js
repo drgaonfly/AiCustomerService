@@ -11,26 +11,19 @@ let localImportJob = null;
 let localAgentConnected = false;
 let localAgentInited = false;
 let localImportScanning = false;
-let localUploadXhr = null;
 let localUploadingKey = "";
-let localHelperBusy = false;
-let localHelperAbort = null;
-let localHelperRetryTimer = null;
-let localAgentEvents = null;
+let localManualBusy = false;
 
 function loadLocalHelperState() {
   try {
     const parsed = JSON.parse(localStorage.getItem(LOCAL_HELPER_STATE_KEY) || "{}");
     return {
-      running: Boolean(parsed.running),
-      selectedKeys: Array.isArray(parsed.selectedKeys) ? parsed.selectedKeys.map(String) : [],
-      fingerprints:
-        parsed.fingerprints && typeof parsed.fingerprints === "object"
-          ? parsed.fingerprints
-          : {},
+      selectedKeys: Array.isArray(parsed.selectedKeys)
+        ? parsed.selectedKeys.map(String)
+        : [],
     };
   } catch {
-    return { running: false, selectedKeys: [], fingerprints: {} };
+    return { selectedKeys: [] };
   }
 }
 
@@ -56,10 +49,6 @@ function localFmtSize(bytes) {
 
 function localAccountKey(acc) {
   return `${acc.folder}/${acc.file}`;
-}
-
-function localFileFingerprint(acc) {
-  return `${Number(acc.size) || 0}:${Number(acc.lastModified) || 0}`;
 }
 
 function localAccountsSignature(accounts) {
@@ -132,7 +121,8 @@ function updateLocalStatusBadge() {
     );
     return;
   }
-  setLocalStatus("on", localHelperState.running ? "自动导入中" : "本地助手已连接");
+  const running = localManualBusy || localImportJob?.status === "running";
+  setLocalStatus("on", running ? "导入中" : "本地助手已连接");
 }
 
 function applyDisconnected(err) {
@@ -154,11 +144,12 @@ function applyDisconnected(err) {
   }
   updateLocalStatusBadge();
   updateLocalExportHint();
-  updateLocalExportButton();
+  updateLocalImportButton();
 }
 
 function renderLocalAccounts() {
   const list = $("localAccountList");
+  if (!list) return;
   if (!localAgentConnected) {
     list.innerHTML = `<div class="empty">本地小助手未运行，请先双击 start-local-import-agent.bat 启动</div>`;
     return;
@@ -171,24 +162,11 @@ function renderLocalAccounts() {
     .map((acc) => {
       const key = localAccountKey(acc);
       const checked = localImportSelectedKeys.has(key) ? " checked" : "";
-      const fp = localFileFingerprint(acc);
-      const hasRecord =
-        localHelperState.fingerprints[key] !== undefined &&
-        localHelperState.fingerprints[key] !== null &&
-        localHelperState.fingerprints[key] !== "";
-      const synced = hasRecord && localHelperState.fingerprints[key] === fp;
       const uploading = localUploadingKey === key;
-      const syncText = uploading
-        ? `<span class="local-sync-pending">上传中</span>`
-        : synced
-          ? `<span class="local-sync-ok">已同步</span>`
-          : hasRecord
-            ? `<span class="local-sync-pending">有更新</span>`
-            : "";
       return `<label class="bot local-account${checked ? " selected" : ""}" data-account-key="${esc(key)}">
         <input type="checkbox" name="localAccount" value="${esc(key)}"${checked} />
         <div class="info">
-          <div class="name">账号 ${esc(acc.account)} <span class="local-notes">笔记 ${Number(acc.notesCount) || 0} 条</span>${syncText}</div>
+          <div class="name">账号 ${esc(acc.account)} <span class="local-notes">笔记 ${Number(acc.notesCount) || 0} 条</span>${uploading ? `<span class="local-sync-pending">上传中</span>` : ""}</div>
           <div class="sub">
             <span>${esc(acc.file)}</span>
             <span>·</span>
@@ -208,30 +186,6 @@ function selectedLocalAccounts() {
   );
 }
 
-function hasPendingLocalUpload() {
-  return localImportAccounts.some(
-    (acc) =>
-      localImportSelectedKeys.has(localAccountKey(acc)) &&
-      localHelperState.fingerprints[localAccountKey(acc)] !==
-        localFileFingerprint(acc),
-  );
-}
-
-function clearLocalHelperRetry() {
-  if (localHelperRetryTimer) {
-    clearTimeout(localHelperRetryTimer);
-    localHelperRetryTimer = null;
-  }
-}
-
-function scheduleLocalHelperRetry(delayMs = 5000) {
-  if (!localHelperState.running || localHelperRetryTimer) return;
-  localHelperRetryTimer = setTimeout(() => {
-    localHelperRetryTimer = null;
-    void localHelperTick();
-  }, delayMs);
-}
-
 function updateLocalExportHint() {
   const hint = $("localExportHint");
   if (!hint) return;
@@ -241,32 +195,23 @@ function updateLocalExportHint() {
   }
   const selected = selectedLocalAccounts();
   if (!selected.length) {
-    hint.textContent = "请勾选一个或多个需要自动导入的账号";
+    hint.textContent = "请勾选一个或多个需要导入的账号";
     return;
   }
   const names = selected.map((acc) => acc.account).join("、");
-  hint.textContent = localHelperState.running
-    ? `自动导入中：${names}`
-    : `已选择 ${selected.length} 个账号：${names}`;
+  hint.textContent = `已选择 ${selected.length} 个账号：${names}`;
 }
 
-function updateLocalExportButton() {
-  const btn = $("toggleLocalHelper");
+function updateLocalImportButton() {
+  const btn = $("startLocalImportBtn");
   if (!btn) return;
-  if (localHelperState.running) {
-    btn.textContent = "停止自动导入";
-    btn.classList.remove("gold");
-    btn.classList.add("danger");
-    btn.disabled = false;
-    return;
-  }
-  btn.textContent = "启动自动导入";
-  btn.classList.remove("danger");
-  btn.classList.add("gold");
+  const running = localManualBusy || localImportJob?.status === "running";
+  btn.textContent = running ? "导入中…" : "开始导入";
   btn.disabled =
     !localAgentConnected ||
     !selectedLocalAccounts().length ||
-    localImportScanning;
+    localImportScanning ||
+    running;
 }
 
 function applyAgentSnapshot(data) {
@@ -281,7 +226,6 @@ function applyAgentSnapshot(data) {
   }
   applyLocalAccounts(accounts);
   updateLocalStatusBadge();
-  if (localHelperState.running) void localHelperTick();
 }
 
 function applyAgentDirectoryError(message) {
@@ -299,40 +243,7 @@ function applyAgentDirectoryError(message) {
   }
   updateLocalStatusBadge();
   updateLocalExportHint();
-  updateLocalExportButton();
-}
-
-function handleAgentPayload(payload) {
-  if (!payload?.success) {
-    applyAgentDirectoryError(payload?.message || "读取本地目录失败");
-    return;
-  }
-  applyAgentSnapshot(payload.data);
-}
-
-function connectLocalAgentEvents() {
-  if (localAgentEvents) return;
-  const es = new EventSource(
-    `${LOCAL_AGENT_BASE}/events?token=${encodeURIComponent(LOCAL_AGENT_TOKEN)}`,
-  );
-  localAgentEvents = es;
-  es.addEventListener("snapshot", (event) => {
-    let payload = null;
-    try {
-      payload = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-    handleAgentPayload(payload);
-  });
-  es.onopen = () => {
-    if (!localAgentConnected) void refreshLocalAgentAccounts(false);
-  };
-  es.onerror = () => {
-    if (localAgentConnected) {
-      applyDisconnected(new Error("与本地小助手的连接已断开"));
-    }
-  };
+  updateLocalImportButton();
 }
 
 function applyLocalAccounts(accounts) {
@@ -343,13 +254,13 @@ function applyLocalAccounts(accounts) {
     renderLocalAccounts();
   }
   updateLocalExportHint();
-  updateLocalExportButton();
+  updateLocalImportButton();
 }
 
 async function refreshLocalAgentAccounts(manual = false) {
   if (localImportScanning) return false;
   localImportScanning = true;
-  updateLocalExportButton();
+  updateLocalImportButton();
   try {
     const data = await localAgentJson(
       `/accounts${manual ? "?refresh=1" : ""}`,
@@ -367,7 +278,7 @@ async function refreshLocalAgentAccounts(manual = false) {
     return false;
   } finally {
     localImportScanning = false;
-    updateLocalExportButton();
+    updateLocalImportButton();
   }
 }
 
@@ -384,7 +295,7 @@ async function readServerLocalJob() {
   }
 }
 
-function uploadLocalAccount(acc, file) {
+function uploadLocalAccount(acc, file, options) {
   return new Promise((resolve) => {
     if (!file) {
       resolve({ ok: false, message: "文件不存在" });
@@ -392,10 +303,9 @@ function uploadLocalAccount(acc, file) {
     }
     const form = new FormData();
     form.append("file", file, acc.file || file.name);
+    form.append("priceTag", String(options.priceTag));
+    form.append("windowMinutes", String(options.windowMinutes));
     const xhr = new XMLHttpRequest();
-    localUploadXhr = xhr;
-    localUploadingKey = localAccountKey(acc);
-    renderLocalAccounts();
     xhr.open("POST", "/api/admin/ai/local-import/import");
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable) return;
@@ -406,7 +316,6 @@ function uploadLocalAccount(acc, file) {
           : `账号 ${acc.account} 上传中 ${pct}%`;
     };
     xhr.onload = () => {
-      localUploadXhr = null;
       let payload = null;
       try {
         payload = JSON.parse(xhr.responseText);
@@ -414,204 +323,216 @@ function uploadLocalAccount(acc, file) {
         // 非 JSON 响应按上传失败处理
       }
       if (xhr.status < 200 || xhr.status >= 300 || !payload?.success) {
-        const message = payload?.message || "上传失败";
         resolve({
           ok: false,
-          message,
-          busy: message.includes("已有导入任务"),
+          message: payload?.message || "上传失败",
+          busy: String(payload?.message || "").includes("已有导入任务"),
         });
         return;
       }
       $("localUploadHint").textContent = `账号 ${acc.account} 上传完成，正在解析…`;
       renderLocalJob(payload.data?.job || null);
-      toast(`已自动上传 ${acc.account}，正在解码导入`);
+      toast(`已上传 ${acc.account}，正在解码导入`);
       resolve({ ok: true, job: payload.data?.job || null });
     };
     xhr.onerror = () => {
-      localUploadXhr = null;
       resolve({ ok: false, message: "网络错误" });
-    };
-    xhr.onabort = () => {
-      localUploadXhr = null;
-      resolve({ ok: false, ignored: true });
     };
     xhr.send(form);
   });
 }
 
-async function localHelperTick() {
-  if (!localHelperState.running || localHelperBusy || !localAgentConnected) {
-    return;
-  }
-  localHelperBusy = true;
-  clearLocalHelperRetry();
-  try {
-    const pending = localImportAccounts.find(
-      (acc) =>
-        localImportSelectedKeys.has(localAccountKey(acc)) &&
-        localHelperState.fingerprints[localAccountKey(acc)] !==
-          localFileFingerprint(acc),
-    );
-    if (!pending) return;
-
+async function waitServerJobFinished() {
+  for (;;) {
     const job = await readServerLocalJob();
-    if (job && job.status === "running") {
-      scheduleLocalHelperRetry();
-      return;
-    }
-    if (!localHelperState.running) return;
-
-    const key = localAccountKey(pending);
-    const fp = localFileFingerprint(pending);
-    $("localUploadHint").textContent = `账号 ${pending.account} 有更新，正在读取 ISAR…`;
-
-    const ctrl = new AbortController();
-    localHelperAbort = ctrl;
-    let res;
-    try {
-      res = await localAgentFetch(
-        `/file?folder=${encodeURIComponent(pending.folder)}&file=${encodeURIComponent(pending.file)}`,
-        { signal: ctrl.signal },
-      );
-    } catch (err) {
-      if (err?.name === "AbortError") {
-        if (!localHelperState.running) {
-          $("localUploadHint").textContent = "";
-          return;
-        }
-        throw err;
-      }
-      const offline = new Error("无法连接本地小助手");
-      offline.agentOffline = true;
-      throw offline;
-    }
-    if (!res.ok) {
-      let message = `HTTP ${res.status}`;
-      try {
-        const payload = await res.json();
-        if (payload?.message) message = payload.message;
-      } catch {
-        // 使用状态码提示
-      }
-      throw new Error(`读取 ISAR 失败：${message}`);
-    }
-    const blob = await res.blob();
-    localHelperAbort = null;
-    if (!localHelperState.running) {
-      $("localUploadHint").textContent = "";
-      return;
-    }
-
-    const file = new File([blob], pending.file, {
-      type: "application/octet-stream",
-    });
-    $("localUploadHint").textContent = `账号 ${pending.account} 已读取，正在上传…`;
-    const result = await uploadLocalAccount(pending, file);
-    if (!localHelperState.running && result?.ignored) {
-      $("localUploadHint").textContent = "";
-      return;
-    }
-    if (result?.ok) {
-      localHelperState.fingerprints[key] = fp;
-      saveLocalHelperState();
-      localUploadingKey = "";
-      localImportAccountsSig = "";
-      renderLocalAccounts();
-      updateLocalExportHint();
-    } else if (result?.busy) {
-      $("localUploadHint").textContent = "已有导入任务进行中，等待完成后继续…";
-    } else if (!result?.ignored) {
-      $("localUploadHint").textContent = `账号 ${pending.account} 上传失败：${
-        result?.message || "未知错误"
-      }，稍后重试`;
-    }
-  } catch (err) {
-    if (err?.name === "AbortError") {
-      if (!localHelperState.running) {
-        $("localUploadHint").textContent = "";
-      }
-    } else if (err?.agentOffline) {
-      applyDisconnected(err);
-    } else {
-      $("localUploadHint").textContent = `自动检查失败：${err?.message || "未知错误"}`;
-    }
-  } finally {
-    localHelperAbort = null;
-    if (localUploadingKey) {
-      localUploadingKey = "";
-      renderLocalAccounts();
-    }
-    localHelperBusy = false;
-    updateLocalExportButton();
-    if (localHelperState.running && hasPendingLocalUpload()) {
-      scheduleLocalHelperRetry();
-    }
+    if (!job || job.status !== "running") return job;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 
-function toggleLocalHelper() {
-  if (localHelperState.running) {
-    localHelperState.running = false;
-    saveLocalHelperState();
-    clearLocalHelperRetry();
-    if (localHelperAbort) {
-      try {
-        localHelperAbort.abort();
-      } catch {
-        // 忽略中止异常
-      }
-    }
-    if (localUploadXhr) {
-      try {
-        localUploadXhr.abort();
-      } catch {
-        // 忽略中止异常
-      }
-    }
-    $("localUploadHint").textContent = "";
-    updateLocalStatusBadge();
-    updateLocalExportHint();
-    updateLocalExportButton();
-    toast("已停止自动导入");
-    return;
-  }
+async function startLocalImportManual() {
+  if (localManualBusy) return;
   if (!localAgentConnected) {
     toast("请先启动本地小助手程序");
     return;
   }
-  if (!selectedLocalAccounts().length) {
-    toast("请先勾选需要自动导入的账号");
+  const selected = selectedLocalAccounts();
+  if (!selected.length) {
+    toast("请先勾选需要导入的账号");
     return;
   }
-  localHelperState.running = true;
-  saveLocalHelperState();
+  const priceInput = document.querySelector(
+    'input[name="localImportPriceTag"]:checked',
+  );
+  const priceTag = Number(priceInput?.value || 2);
+  const windowMinutes = Number($("localImportMinutes")?.value);
+  if (!Number.isFinite(windowMinutes) || windowMinutes <= 0) {
+    toast("请输入有效的分钟数");
+    return;
+  }
+
+  localManualBusy = true;
   updateLocalStatusBadge();
-  updateLocalExportHint();
-  updateLocalExportButton();
-  clearLocalHelperRetry();
-  void localHelperTick();
-  toast("已启动自动导入，将自动检查已勾选 ISAR 的更新");
+  updateLocalImportButton();
+  let completed = 0;
+  try {
+    for (let i = 0; i < selected.length; i++) {
+      const acc = selected[i];
+      const key = localAccountKey(acc);
+      $("localUploadHint").textContent = `正在读取账号 ${acc.account} 的 ISAR（${i + 1} / ${selected.length}）…`;
+      localUploadingKey = key;
+      renderLocalAccounts();
+
+      let res;
+      try {
+        res = await localAgentFetch(
+          `/file?folder=${encodeURIComponent(acc.folder)}&file=${encodeURIComponent(acc.file)}`,
+        );
+      } catch {
+        const offline = new Error("无法连接本地小助手");
+        offline.agentOffline = true;
+        throw offline;
+      }
+      if (!res.ok) {
+        let message = `HTTP ${res.status}`;
+        try {
+          const payload = await res.json();
+          if (payload?.message) message = payload.message;
+        } catch {
+          // 使用状态码提示
+        }
+        throw new Error(`读取 ISAR 失败：${message}`);
+      }
+      const blob = await res.blob();
+      const file = new File([blob], acc.file, {
+        type: "application/octet-stream",
+      });
+      $("localUploadHint").textContent = `账号 ${acc.account} 正在上传…`;
+      const result = await uploadLocalAccount(acc, file, {
+        priceTag,
+        windowMinutes,
+      });
+      localUploadingKey = "";
+      renderLocalAccounts();
+      if (!result?.ok) {
+        throw new Error(result?.message || "上传失败");
+      }
+      const job = await waitServerJobFinished();
+      if (!job) throw new Error("未获取到导入结果");
+      if (job.status === "error") {
+        throw new Error(job.error || "导入失败");
+      }
+      completed += 1;
+      await loadLocalImportHistory();
+      $("localUploadHint").textContent = `账号 ${acc.account} 导入完成`;
+      toast(`账号 ${acc.account} 导入完成`);
+    }
+    $("localUploadHint").textContent = `已完成 ${completed} 个账号导入`;
+    toast("导入完成");
+  } catch (err) {
+    if (err?.agentOffline) {
+      applyDisconnected(err);
+    }
+    $("localUploadHint").textContent = `导入失败：${err?.message || "未知错误"}`;
+    toast(err?.message || "导入失败");
+    void loadLocalImportHistory();
+  } finally {
+    localManualBusy = false;
+    localUploadingKey = "";
+    renderLocalAccounts();
+    updateLocalStatusBadge();
+    updateLocalExportHint();
+    updateLocalImportButton();
+  }
 }
+
+const LOCAL_RUN_STATUS_LABEL = { success: "成功", failed: "失败" };
+const LOCAL_RUN_STATUS_CLS = { success: "on", failed: "off" };
 
 async function pollLocalImportJob(force = false) {
   if (!force && localImportJob?.status !== "running") return;
   try {
+    const prevStatus = localImportJob?.status || "";
     const res = await fetch("/api/admin/ai/local-import/status");
     const payload = await res.json();
     if (!res.ok || !payload.success) return;
-    renderLocalJob(payload.data?.job || null);
+    const job = payload.data?.job || null;
+    renderLocalJob(job);
+    if (prevStatus === "running" && job && job.status !== "running") {
+      void loadLocalImportHistory();
+    }
   } catch {
     // 轮询失败时等待下次刷新
+  }
+}
+
+function renderLocalImportRuns(history) {
+  const list = Array.isArray(history) ? history : [];
+  const box = $("localImportRuns");
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">暂无导入记录</div>`;
+    return;
+  }
+  box.innerHTML = list
+    .map((r) => {
+      const status = r.status === "success" ? "success" : "failed";
+      const regions = (Array.isArray(r.regions) ? r.regions : []).map((x) => {
+        const name = String(x.city || x.province || "未知地区").trim();
+        return `${name} ${Number(x.count) || 0} 条`;
+      });
+      const tagLabel =
+        r.priceTag === 1 ? "中圈" : r.priceTag === 2 ? "大圈" : "";
+      const windowLabel =
+        Number(r.windowMinutes) > 0 ? `最近 ${r.windowMinutes} 分钟` : "";
+      const subParts = [
+        `账号 ${r.account || r.file || "-"}`,
+        tagLabel,
+        windowLabel,
+        `地区 ${regions.length ? regions.join("、") : "-"}`,
+        `成功 ${Number(r.noteCount) || 0} 条`,
+        `媒体 ${Number(r.mediaDone) || 0} / ${Number(r.mediaTotal) || 0}`,
+        Number(r.mediaFailed) ? `媒体失败 ${r.mediaFailed}` : "",
+        `耗时 ${fmtDuration(r.durationMs)}`,
+      ].filter(Boolean);
+      return `<div class="run-item">
+        <div class="run-main">
+          <div class="run-title">
+            <span class="status ${LOCAL_RUN_STATUS_CLS[status]}"><span class="dot"></span>${esc(LOCAL_RUN_STATUS_LABEL[status])}</span>
+            <span>${esc(fmtDateTime(r.finishedAt || r.startedAt))}</span>
+          </div>
+          <div class="run-sub">${esc(subParts.join(" · "))}${r.error ? ` · ${esc(r.error)}` : ""}</div>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function loadLocalImportHistory() {
+  const box = $("localImportRuns");
+  try {
+    const res = await fetch("/api/admin/ai/local-import/history");
+    const payload = await res.json();
+    if (!res.ok || !payload.success) {
+      throw new Error(payload.message || "加载失败");
+    }
+    renderLocalImportRuns(payload.data?.history || []);
+  } catch (err) {
+    if (box) {
+      box.innerHTML = `<div class="empty">${esc(
+        err?.message || "加载导入记录失败",
+      )}</div>`;
+    }
   }
 }
 
 async function loadLocalImport() {
   updateLocalStatusBadge();
   updateLocalExportHint();
-  updateLocalExportButton();
-  connectLocalAgentEvents();
+  updateLocalImportButton();
   await refreshLocalAgentAccounts(false);
   await pollLocalImportJob(true);
+  await loadLocalImportHistory();
 }
 
 function renderLocalJob(job) {
@@ -620,7 +541,8 @@ function renderLocalJob(job) {
   if (!card) return;
   if (!job) {
     card.hidden = true;
-    updateLocalExportButton();
+    updateLocalStatusBadge();
+    updateLocalImportButton();
     return;
   }
   card.hidden = false;
@@ -651,7 +573,10 @@ function renderLocalJob(job) {
   }
   $("localJobBar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
 
+  const tagLabel = job.priceTag === 1 ? "中圈" : "大圈";
   const stats = [
+    `<div class="stat">分类<b>${tagLabel}</b></div>`,
+    `<div class="stat">时间<b>最近 ${Number(job.windowMinutes) || 0} 分钟</b></div>`,
     `<div class="stat">已导入笔记<b>${job.notesDone || 0} / ${job.notesFound || 0}</b></div>`,
     `<div class="stat">媒体成功<b>${job.mediaDone || 0} / ${job.mediaTotal || 0}</b></div>`,
   ];
@@ -680,10 +605,11 @@ function renderLocalJob(job) {
     errBox.hidden = true;
     errBox.textContent = "";
   }
-  if (!running && !localUploadXhr && !localUploadingKey) {
+  if (!running && !localManualBusy && !localUploadingKey) {
     $("localUploadHint").textContent = "";
   }
-  updateLocalExportButton();
+  updateLocalStatusBadge();
+  updateLocalImportButton();
 }
 
 $("localAccountList").addEventListener("change", (e) => {
@@ -700,13 +626,15 @@ $("localAccountList").addEventListener("change", (e) => {
     );
   });
   updateLocalExportHint();
-  updateLocalExportButton();
-  if (localHelperState.running && cb.checked) void localHelperTick();
+  updateLocalImportButton();
 });
 $("refreshLocalAccounts").addEventListener("click", async () => {
   await refreshLocalAgentAccounts(true);
 });
-$("toggleLocalHelper").addEventListener("click", toggleLocalHelper);
+$("startLocalImportBtn").addEventListener("click", startLocalImportManual);
+if ($("refreshLocalImportRuns")) {
+  $("refreshLocalImportRuns").addEventListener("click", loadLocalImportHistory);
+}
 if ($("copyPresetPath")) {
   $("copyPresetPath").addEventListener("click", () => copyText(PRESET_DATA_PATH));
 }

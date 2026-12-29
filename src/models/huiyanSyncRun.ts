@@ -6,6 +6,9 @@ export type HuiyanSyncTrigger = 'schedule' | 'manual';
 export interface IHuiyanSyncRun extends Document {
   trigger: HuiyanSyncTrigger;
   status: HuiyanSyncStatus;
+  selectedTags: number[];
+  cursorTagIndex: number;
+  cursorPage: number;
   current: number;
   total: number;
   page: number;
@@ -40,6 +43,9 @@ const huiyanSyncRunSchema = new Schema<IHuiyanSyncRun>(
       enum: ['running', 'success', 'failed', 'stopped'],
       default: 'running',
     },
+    selectedTags: { type: [Number], default: [2] },
+    cursorTagIndex: { type: Number, default: 0 },
+    cursorPage: { type: Number, default: 1 },
     current: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
     page: { type: Number, default: 1 },

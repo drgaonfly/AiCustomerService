@@ -7,6 +7,7 @@ import {
   getSyncSetting,
   isSyncBusy,
   requestStopSync,
+  retrySyncRun,
   runView,
   saveHuiyanAccount,
   saveSyncSetting,
@@ -134,6 +135,30 @@ export async function stopSync(_req: Request, res: Response) {
       success: false,
       message: `停止同步任务失败：${err?.message || err}`,
     });
+  }
+}
+
+export async function retrySync(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!isValidObjectId(id)) {
+      res.status(400).json({
+        success: false,
+        message: '任务记录 ID 无效',
+      });
+      return;
+    }
+    const run = await retrySyncRun(id);
+    res.json({
+      success: true,
+      message: `已从失败进度 ${Number(run.current) || 0} / ${
+        Number(run.total) || Number(run.current) || 0
+      } 继续重试`,
+    });
+  } catch (err: any) {
+    const message = err?.message || '重试同步任务失败';
+    const status = message === '任务记录不存在' ? 404 : 400;
+    res.status(status).json({ success: false, message });
   }
 }
 

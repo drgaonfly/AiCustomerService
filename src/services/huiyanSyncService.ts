@@ -324,25 +324,36 @@ function itemPriceTag(it: any): number | null {
 async function executeSync(runId: string, cfg: SyncConfig) {
   const startedMs = Date.now();
   const renewLease = createLeaseRenewer(runId);
-  const selectedTags = cfg.priceTags?.length ? cfg.priceTags : [2];
+  const existing: any = await HuiyanSyncRun.findById(runId).lean();
+  const selectedTags =
+    Array.isArray(existing?.selectedTags) && existing.selectedTags.length
+      ? existing.selectedTags.map(Number)
+      : cfg.priceTags?.length
+        ? cfg.priceTags
+        : [2];
   const allSelected = HUIYAN_ALLOWED_PRICE_TAGS.every((tag) =>
     selectedTags.includes(tag),
   );
   const targetTags: (number | null)[] = allSelected ? [null] : selectedTags;
+  const startTagIndex = Math.min(
+    Math.max(0, Number(existing?.cursorTagIndex) || 0),
+    targetTags.length,
+  );
+  const startPage = Math.max(1, Number(existing?.cursorPage) || 1);
   const intervalMs = Math.max(
     MIN_SYNC_INTERVAL_MS,
     Number(cfg.intervalMs) || MIN_SYNC_INTERVAL_MS,
   );
-  let current = 0;
-  let total = 0;
-  let page = 0;
-  let totalPages = 0;
-  let saved = 0;
-  let created = 0;
-  let updated = 0;
-  let removed = 0;
-  let skipped = 0;
-  let batches = 0;
+  let current = Number(existing?.current) || 0;
+  let total = Number(existing?.total) || 0;
+  let page = Number(existing?.page) || 0;
+  let totalPages = Number(existing?.totalPages) || 0;
+  let saved = Number(existing?.saved) || 0;
+  let created = Number(existing?.created) || 0;
+  let updated = Number(existing?.updated) || 0;
+  let removed = Number(existing?.removed) || 0;
+  let skipped = Number(existing?.skipped) || 0;
+  let batches = Number(existing?.batches) || 0;
 
   const stats = (): RunStats => ({
     current,
@@ -358,9 +369,13 @@ async function executeSync(runId: string, cfg: SyncConfig) {
   });
 
   try {
-    for (let tagIndex = 0; tagIndex < targetTags.length; tagIndex += 1) {
+    for (
+      let tagIndex = startTagIndex;
+      tagIndex < targetTags.length;
+      tagIndex += 1
+    ) {
       const tag = targetTags[tagIndex];
-      let tagPage = 1;
+      let tagPage = tagIndex === startTagIndex ? startPage : 1;
       let tagTotalPages = 0;
 
       while (tagPage <= MAX_SYNC_PAGES) {
@@ -390,11 +405,13 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           ? data.result.items
           : [];
         const apiTotal = Number(data?.result?.total);
-        if (tagPage === 1 && Number.isFinite(apiTotal) && apiTotal > 0) {
-          total += apiTotal;
+        if (Number.isFinite(apiTotal) && apiTotal > 0) {
           tagTotalPages = Math.ceil(apiTotal / cfg.batchSize);
-          totalPages += tagTotalPages;
-          await updateRunSafe(runId, { total, totalPages });
+          if (tagPage === 1) {
+            total += apiTotal;
+            totalPages += tagTotalPages;
+            await updateRunSafe(runId, { total, totalPages });
+          }
         }
 
         const matched = rawItems
@@ -448,6 +465,13 @@ async function executeSync(runId: string, cfg: SyncConfig) {
         current += rawItems.length;
         page += 1;
         if (rawItems.length) batches += 1;
+        const reachedReportedEnd =
+          tagTotalPages > 0
+            ? tagPage >= tagTotalPages
+            : rawItems.length < cfg.batchSize;
+        const nextCursor = reachedReportedEnd
+          ? { cursorTagIndex: tagIndex + 1, cursorPage: 1 }
+          : { cursorTagIndex: tagIndex, cursorPage: tagPage + 1 };
         const estimatedEndAt = estimateEndAt(startedMs, current, total);
         await updateRunSafe(runId, {
           current,
@@ -459,6 +483,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           updated,
           skipped,
           batches,
+          ...nextCursor,
           ...leasePatch(),
           ...(estimatedEndAt ? { estimatedEndAt } : {}),
         });
@@ -470,10 +495,6 @@ async function executeSync(runId: string, cfg: SyncConfig) {
           }，本批保存 ${docs.length} 条`,
         );
 
-        const reachedReportedEnd =
-          tagTotalPages > 0
-            ? tagPage >= tagTotalPages
-            : rawItems.length < cfg.batchSize;
         if (reachedReportedEnd) break;
 
         tagPage += 1;
@@ -592,9 +613,12 @@ export async function startSyncRun(
       run = await HuiyanSyncRun.create({
         trigger,
         status: 'running',
+        selectedTags: cfg.priceTags?.length ? cfg.priceTags : [2],
+        cursorTagIndex: 0,
+        cursorPage: 1,
         current: 0,
         total: 0,
-        page: 1,
+        page: 0,
         totalPages: 0,
         saved: 0,
         created: 0,
@@ -624,6 +648,87 @@ export async function startSyncRun(
         busy = false;
       });
     return run.toObject ? run.toObject() : run;
+  } catch (err) {
+    busy = false;
+    throw err;
+  }
+}
+
+export async function retrySyncRun(id: string) {
+  if (busy) throw new SyncBusyError();
+  busy = true;
+
+  try {
+    await cleanupStaleSyncRuns();
+    if (await HuiyanSyncRun.exists({ status: 'running' })) {
+      throw new SyncBusyError();
+    }
+
+    const run: any = await HuiyanSyncRun.findById(id).lean();
+    if (!run) throw new Error('任务记录不存在');
+    if (run.status !== 'failed') throw new Error('只有失败的任务可以重试');
+
+    const cfg = await getSyncSetting();
+    const selectedTags =
+      Array.isArray(run.selectedTags) && run.selectedTags.length
+        ? run.selectedTags.map(Number)
+        : cfg.priceTags?.length
+          ? cfg.priceTags
+          : [2];
+    let cursorTagIndex = Number.isInteger(run.cursorTagIndex)
+      ? run.cursorTagIndex
+      : 0;
+    let cursorPage =
+      Number.isInteger(run.cursorPage) && run.cursorPage > 0
+        ? run.cursorPage
+        : null;
+    if (cursorPage === null) {
+      const allSelected = HUIYAN_ALLOWED_PRICE_TAGS.every((tag) =>
+        selectedTags.includes(tag),
+      );
+      const tagCount = allSelected ? 1 : selectedTags.length;
+      cursorTagIndex = 0;
+      cursorPage = tagCount === 1 ? (Number(run.page) || 0) + 1 : 1;
+    }
+
+    const now = new Date();
+    let updated: any;
+    try {
+      updated = await HuiyanSyncRun.findOneAndUpdate(
+        { _id: id, status: 'failed' },
+        {
+          $set: {
+            status: 'running' as HuiyanSyncStatus,
+            error: '',
+            selectedTags,
+            cursorTagIndex,
+            cursorPage,
+            startedAt: now,
+            ...leasePatch(now),
+            stopRequested: false,
+          },
+          $unset: { finishedAt: 1, durationMs: 1, estimatedEndAt: 1 },
+        },
+        { new: true },
+      ).lean();
+    } catch (err: any) {
+      if (err?.code === 11000) throw new SyncBusyError();
+      throw err;
+    }
+    if (!updated) throw new Error('只有失败的任务可以重试');
+
+    const runId = String(updated._id);
+    executeSync(runId, cfg)
+      .catch((err: any) => {
+        console.error(
+          `[huiyan-sync] run=${runId} 重试执行异常:`,
+          err?.message || err,
+        );
+      })
+      .finally(() => {
+        busy = false;
+      });
+    return updated;
   } catch (err) {
     busy = false;
     throw err;

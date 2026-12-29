@@ -74,6 +74,7 @@ function renderSyncRuns(history) {
         </div>
         <div class="run-right">
           <span>${esc(pct)}</span>
+          ${r.status === "failed" ? `<button type="button" class="run-retry" data-action="retry-run" data-id="${esc(r.id)}">重试</button>` : ""}
           <button type="button" class="danger run-del" data-action="delete-run" data-id="${esc(r.id)}" ${r.status === "running" ? 'disabled title="运行中的任务需先停止"' : ""}>删除</button>
         </div>
       </div>`;
@@ -188,7 +189,7 @@ function renderSync(data) {
   } else if (task.status === "stopped") {
     hint = `任务已停止，已保存 ${task.saved ?? 0} 条，已保存的数据不受影响。`;
   } else if (task.status === "failed") {
-    hint = `任务失败，已保存的数据不受影响；可稍后重试。`;
+    hint = `任务失败，已保存的数据不受影响；可在下方失败记录中点击重试，从失败时的进度继续。`;
   }
   $("syncTaskHint").textContent = hint;
 
@@ -310,6 +311,24 @@ async function stopSyncTask() {
   }
 }
 
+async function retrySyncRun(id, btn) {
+  if (!id) return;
+  if (!confirm("确定从失败时的进度继续重试该任务吗？已保存的数据不受影响。")) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/admin/ai/sync/runs/${encodeURIComponent(id)}/retry`, {
+      method: "POST",
+    });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) throw new Error(payload.message || "重试失败");
+    toast(payload.message || "已开始重试");
+    await loadSync();
+  } catch (err) {
+    toast(err?.message || "重试失败");
+    btn.disabled = false;
+  }
+}
+
 async function deleteSyncRun(id, btn) {
   if (!id) return;
   if (!confirm("确定删除这条任务记录吗？")) return;
@@ -336,6 +355,11 @@ $("saveHuiyanAccount").addEventListener("click", saveHuiyanAccount);
 });
 $("stopSync").addEventListener("click", stopSyncTask);
 $("syncRuns").addEventListener("click", (e) => {
+  const retryBtn = e.target.closest('button[data-action="retry-run"]');
+  if (retryBtn && !retryBtn.disabled) {
+    retrySyncRun(retryBtn.dataset.id || "", retryBtn);
+    return;
+  }
   const btn = e.target.closest('button[data-action="delete-run"]');
   if (!btn || btn.disabled) return;
   deleteSyncRun(btn.dataset.id || "", btn);

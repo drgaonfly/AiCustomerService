@@ -22,6 +22,7 @@ import {
   getSyncState,
   updateSyncConfig,
   stopSync,
+  retrySync,
   deleteSyncRun,
   updateHuiyanAccount,
 } from '../controllers/huiyanSyncController';
@@ -55,6 +56,7 @@ router.get('/sync', getSyncState);
 router.put('/sync/config', updateSyncConfig);
 router.put('/sync/huiyan-account', updateHuiyanAccount);
 router.post('/sync/stop', stopSync);
+router.post('/sync/runs/:id/retry', retrySync);
 router.delete('/sync/runs/:id', deleteSyncRun);
 router.get('/analytics', getAnalytics);
 router.get('/albums/lookup', lookupHuiyanAlbum);

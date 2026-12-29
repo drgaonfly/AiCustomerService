@@ -4,6 +4,7 @@ export interface ILocalImportRegion {
   province: string;
   city: string;
   count: number;
+  beforeDedupe?: number;
 }
 
 export interface IHuiyanLocalImportRun extends Document {
@@ -28,6 +29,7 @@ const localImportRegionSchema = new Schema<ILocalImportRegion>(
     province: { type: String, default: '' },
     city: { type: String, default: '' },
     count: { type: Number, default: 0 },
+    beforeDedupe: { type: Number },
   },
   { _id: false },
 );

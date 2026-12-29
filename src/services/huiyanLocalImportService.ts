@@ -909,21 +909,44 @@ async function runImport(
     } catch {
       throw new Error('JSON 文件解析失败');
     }
-    if (!Array.isArray(parsed)) {
+    if (!parsed || !Array.isArray(parsed.albums)) {
       throw new Error('文件格式不正确，应为 recent_albums.json');
     }
-    const albums = parsed
+    const albums = parsed.albums
       .map((record: any) => prepareAlbumRecord(record))
       .filter(Boolean) as PreparedAlbum[];
+    const unknownNoLocationBeforeDedupe = Math.max(
+      0,
+      Number(parsed.unknownNoLocationBeforeDedupe) || 0,
+    );
+    const unknownNoLocationAfterDedupe = Math.max(
+      0,
+      Number(parsed.unknownNoLocationAfterDedupe) || 0,
+    );
     job.notesFound = albums.length;
     job.mediaTotal = albums.reduce(
       (sum, album) => sum + album.images.length + album.videos.length,
       0,
     );
     if (!albums.length) {
-      job.message = `该文件中没有最近 ${job.windowMinutes} 分钟内收到的笔记`;
+      job.message = unknownNoLocationBeforeDedupe
+        ? `最近 ${job.windowMinutes} 分钟内有 ${unknownNoLocationBeforeDedupe} 条笔记没有地区信息（去重后 ${unknownNoLocationAfterDedupe} 条），已跳过`
+        : `该文件中没有最近 ${job.windowMinutes} 分钟内收到的笔记`;
       job.finishedAt = new Date().toISOString();
-      await recordLocalImportRun(job, [], 'success');
+      await recordLocalImportRun(
+        job,
+        unknownNoLocationBeforeDedupe
+          ? [
+              {
+                province: '',
+                city: '',
+                count: unknownNoLocationAfterDedupe,
+                beforeDedupe: unknownNoLocationBeforeDedupe,
+              },
+            ]
+          : [],
+        'success',
+      );
       job.status = 'done';
       job.phase = 'done';
       return;
@@ -963,6 +986,21 @@ async function runImport(
     job.currentTitle = '';
     job.message = `已导入 ${albums.length} 条笔记到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
+    if (unknownNoLocationBeforeDedupe > 0 || unknownNoLocationAfterDedupe > 0) {
+      const existing = regionCounts.get('|');
+      if (existing) {
+        const importedCount = existing.count;
+        existing.count += unknownNoLocationAfterDedupe;
+        existing.beforeDedupe = importedCount + unknownNoLocationBeforeDedupe;
+      } else {
+        regionCounts.set('|', {
+          province: '',
+          city: '',
+          count: unknownNoLocationAfterDedupe,
+          beforeDedupe: unknownNoLocationBeforeDedupe,
+        });
+      }
+    }
     await recordLocalImportRun(
       job,
       Array.from(regionCounts.values()),

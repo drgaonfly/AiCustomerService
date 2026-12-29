@@ -479,7 +479,11 @@ function renderLocalImportRuns(history) {
       const status = r.status === "success" ? "success" : "failed";
       const regions = (Array.isArray(r.regions) ? r.regions : []).map((x) => {
         const name = String(x.city || x.province || "未知地区").trim();
-        return `${name} ${Number(x.count) || 0} 条`;
+        const count = Number(x.count) || 0;
+        if (x.beforeDedupe !== undefined && x.beforeDedupe !== null) {
+          return `${name} 去重前 ${Number(x.beforeDedupe) || 0} 条 / 去重后 ${count} 条`;
+        }
+        return `${name} ${count} 条`;
       });
       const tagLabel =
         r.priceTag === 1 ? "中圈" : r.priceTag === 2 ? "大圈" : "";

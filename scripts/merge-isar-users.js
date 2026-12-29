@@ -39,6 +39,7 @@ for (const channel of data.Channel || []) {
 }
 
 const notesBySender = new Map();
+const droppedBySender = new Map();
 
 for (const msg of data.Message || []) {
   collectUser(msg && msg.senderUser);
@@ -95,12 +96,6 @@ for (const msg of data.Message || []) {
       }
     }
 
-    if (!locs.length) continue;
-
-    if (users.has(uid)) {
-      users.get(uid).media_count += images.length + videos.length;
-    }
-
     const toUnixSeconds = (value) => {
       const n = Number(value);
       if (!Number.isFinite(n) || n <= 0) return 0;
@@ -120,6 +115,15 @@ for (const msg of data.Message || []) {
       videos,
       locations: locs,
     };
+    if (!locs.length) {
+      if (!droppedBySender.has(uid)) droppedBySender.set(uid, []);
+      droppedBySender.get(uid).push(note);
+      continue;
+    }
+
+    if (users.has(uid)) {
+      users.get(uid).media_count += images.length + videos.length;
+    }
     if (!notesBySender.has(uid)) notesBySender.set(uid, []);
     notesBySender.get(uid).push(note);
   }
@@ -151,11 +155,8 @@ function noteContentKey(note) {
   });
 }
 
-for (const [uid, user] of users.entries()) {
-  const account = String((user && user.account) ?? "").trim();
-  if (!account) continue;
-  const seenNoteKeys = new Set();
-  const notes = (notesBySender.get(uid) || [])
+function timeRangeNotes(list) {
+  return (list || [])
     .filter((note) => {
       const t = Number(note.receivedTime) || Number(note.createTime);
       return t > 0 && t >= minNoteTime && t <= maxNoteTime;
@@ -167,13 +168,32 @@ for (const [uid, user] of users.entries()) {
       const kb = noteSortKey(b);
       if (ka.length !== kb.length) return ka.length - kb.length;
       return ka < kb ? -1 : ka > kb ? 1 : 0;
-    })
-    .filter((note) => {
-      const key = noteContentKey(note);
-      if (seenNoteKeys.has(key)) return false;
-      seenNoteKeys.add(key);
-      return true;
     });
+}
+
+function dedupeNotes(list) {
+  const seenNoteKeys = new Set();
+  return (list || []).filter((note) => {
+    const key = noteContentKey(note);
+    if (seenNoteKeys.has(key)) return false;
+    seenNoteKeys.add(key);
+    return true;
+  });
+}
+
+function selectNotes(list) {
+  return dedupeNotes(timeRangeNotes(list));
+}
+
+let unknownNoLocationBeforeDedupe = 0;
+let unknownNoLocationAfterDedupe = 0;
+for (const [uid, user] of users.entries()) {
+  const account = String((user && user.account) ?? "").trim();
+  if (!account) continue;
+  const droppedInRange = timeRangeNotes(droppedBySender.get(uid) || []);
+  unknownNoLocationBeforeDedupe += droppedInRange.length;
+  unknownNoLocationAfterDedupe += dedupeNotes(droppedInRange).length;
+  const notes = selectNotes(notesBySender.get(uid) || []);
   notes.forEach((note, index) => {
     merged.push({
       albumId: `${account}-${index + 1}`,
@@ -189,5 +209,19 @@ for (const [uid, user] of users.entries()) {
   });
 }
 
-fs.writeFileSync(outputPath, JSON.stringify(merged, null, 2), "utf8");
-console.log(`Wrote ${merged.length} albums (notes in selected time range) to ${outputPath}`);
+fs.writeFileSync(
+  outputPath,
+  JSON.stringify(
+    {
+      albums: merged,
+      unknownNoLocationBeforeDedupe,
+      unknownNoLocationAfterDedupe,
+    },
+    null,
+    2,
+  ),
+  "utf8",
+);
+console.log(
+  `Wrote ${merged.length} albums (notes in selected time range, ${unknownNoLocationBeforeDedupe} -> ${unknownNoLocationAfterDedupe} notes without locations skipped) to ${outputPath}`,
+);

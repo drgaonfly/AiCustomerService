@@ -63,30 +63,37 @@ function lkPriceText(it) {
   return parts.join(" · ");
 }
 
-function lkContactsHtml(it) {
-  const c = it?.contact;
-  if (!c || typeof c !== "object" || Array.isArray(c)) {
-    return `<div class="hint" style="margin:0">暂无联系方式</div>`;
-  }
+function lkAccountFromCode(code) {
+  const s = String(code ?? "").trim().replace(/^[Tt]\s*/, "");
+  const m = /^(.+)-\d+$/.exec(s);
+  return m ? m[1] : "";
+}
+
+function lkContactsHtml(it, account) {
   const rows = [];
   const push = (label, value) => {
     rows.push(
       `<button type="button" class="lk-field lk-copy-field" data-copy="${esc(value)}" title="点击复制"><div class="lk-k">${esc(label)} <span class="lk-copy-hint">复制</span></div><div class="lk-v">${esc(value)}</div></button>`,
     );
   };
-  Object.entries(LOOKUP_CONTACT_LABELS).forEach(([k, label]) => {
-    const v = c[k];
-    if (typeof v === "string" || typeof v === "number") {
-      if (String(v).trim() !== "") push(label, String(v).trim());
-    }
-  });
-  Object.keys(c).forEach((k) => {
-    if (k in LOOKUP_CONTACT_LABELS) return;
-    const v = c[k];
-    if (typeof v === "string" || typeof v === "number") {
-      if (String(v).trim() !== "") push(k, String(v).trim());
-    }
-  });
+  const accountValue = String(account ?? "").trim();
+  if (accountValue) push("账号", accountValue);
+  const c = it?.contact;
+  if (c && typeof c === "object" && !Array.isArray(c)) {
+    Object.entries(LOOKUP_CONTACT_LABELS).forEach(([k, label]) => {
+      const v = c[k];
+      if (typeof v === "string" || typeof v === "number") {
+        if (String(v).trim() !== "") push(label, String(v).trim());
+      }
+    });
+    Object.keys(c).forEach((k) => {
+      if (k in LOOKUP_CONTACT_LABELS) return;
+      const v = c[k];
+      if (typeof v === "string" || typeof v === "number") {
+        if (String(v).trim() !== "") push(k, String(v).trim());
+      }
+    });
+  }
   if (!rows.length) return `<div class="hint" style="margin:0">暂无联系方式</div>`;
   return `<div class="lk-grid">${rows.join("")}</div>`;
 }
@@ -168,7 +175,7 @@ function renderLookupResult(data) {
     </div>
     <div class="lk-grid">${fields}</div>
     <div class="lk-sec-title">联系方式</div>
-    ${lkContactsHtml(album)}
+    ${lkContactsHtml(album, data?.isLocal ? lkAccountFromCode(album.id || album.albumId) : "")}
     ${lkMediaHtml(album)}
     <!-- <details class="lk-raw"><summary>原始数据 JSON</summary><pre>${esc(JSON.stringify(album, null, 2))}</pre></details> -->
   </div>`;

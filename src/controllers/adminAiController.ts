@@ -986,6 +986,7 @@ export async function lookupHuiyanAlbum(req: Request, res: Response) {
       success: true,
       data: {
         album,
+        isLocal: Boolean(doc.isLocal),
         priceTag: doc.priceTag,
         syncedAt: doc.syncedAt,
         firstSeenAt: doc.firstSeenAt,

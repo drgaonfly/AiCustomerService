@@ -1,7 +1,11 @@
 import { Request, Response } from 'express';
 import HuiyanMediaCompress from '../models/huiyanMediaCompress';
 import HuiyanMediaCompressRun from '../models/huiyanMediaCompressRun';
-import { mediaCompressRunView } from '../services/huiyanMediaCompressService';
+import {
+  mediaCompressRunView,
+  MediaCompressBusyError,
+  resumeMediaCompressRun,
+} from '../services/huiyanMediaCompressService';
 
 export async function getMediaCompressState(_req: Request, res: Response) {
   try {
@@ -53,6 +57,24 @@ export async function getMediaCompressState(_req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `加载媒体压缩状态失败：${err?.message || err}`,
+    });
+  }
+}
+
+export async function retryMediaCompressRun(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) {
+      res.status(400).json({ success: false, message: '缺少任务 ID' });
+      return;
+    }
+    const run: any = await resumeMediaCompressRun(id);
+    res.json({ success: true, data: { id: String(run._id) } });
+  } catch (err: any) {
+    const status = err instanceof MediaCompressBusyError ? 409 : 400;
+    res.status(status).json({
+      success: false,
+      message: err?.message || '重试失败',
     });
   }
 }

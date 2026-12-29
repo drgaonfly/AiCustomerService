@@ -231,15 +231,25 @@ async function updateRunSafe(runId: string, patch: any) {
   }
 }
 
-async function executeCompress(runId: string, targetFiles?: string[]) {
-  const startedMs = Date.now();
+async function executeCompress(
+  runId: string,
+  targetFiles?: string[],
+  resume = false,
+) {
+  const existing: any = resume
+    ? await HuiyanMediaCompressRun.findById(runId).lean()
+    : null;
+  if (resume && !existing) return;
+  const startedMs = existing?.startedAt
+    ? new Date(existing.startedAt).getTime()
+    : Date.now();
   const rootDir = HUIYAN_MEDIA_TMP_ROOT;
-  let total = 0;
-  let current = 0;
-  let compressed = 0;
+  let total = Number(existing?.total) || 0;
+  let current = Number(existing?.current) || 0;
+  let compressed = Number(existing?.compressed) || 0;
   let skipped = 0;
   let failed = 0;
-  let savedBytes = 0;
+  let savedBytes = Number(existing?.savedBytes) || 0;
   let lastFlushAt = 0;
 
   const flush = async (force = false) => {
@@ -248,7 +258,7 @@ async function executeCompress(runId: string, targetFiles?: string[]) {
     lastFlushAt = now;
     await updateRunSafe(runId, {
       total,
-      current,
+      current: Math.min(total || current, current),
       compressed,
       skipped,
       failed,
@@ -293,19 +303,65 @@ async function executeCompress(runId: string, targetFiles?: string[]) {
       return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext);
     };
     let mediaFiles: string[];
-    if (targetFiles?.length) {
+    if (resume) {
+      const files: string[] = [];
+      await walkFiles(rootDir, files);
+      const needWork: string[] = [];
+      for (const file of files) {
+        if (!isMediaFile(file)) continue;
+        const relPath = path.relative(rootDir, file).split(path.sep).join('/');
+        const prev = recordMap.get(relPath);
+        let stat: fs.Stats;
+        try {
+          stat = await fsp.stat(file);
+        } catch {
+          continue;
+        }
+        if (
+          prev &&
+          Number(prev.size) === stat.size &&
+          Number(prev.mtimeMs) === stat.mtimeMs
+        ) {
+          continue;
+        }
+        const ext = path.extname(file).toLowerCase();
+        if (IMAGE_EXTS.has(ext)) {
+          let meta: sharp.Metadata = {};
+          try {
+            meta = await sharp(file, { failOn: 'none' }).metadata();
+          } catch {}
+          const maxEdge = Math.max(meta.width || 0, meta.height || 0);
+          if (maxEdge <= IMAGE_MAX_DIM && stat.size <= IMAGE_SKIP_MAX_BYTES) {
+            continue;
+          }
+        } else {
+          const dims = videoDims(file);
+          const maxEdge = dims ? Math.max(dims.width, dims.height) : 0;
+          if (
+            dims &&
+            maxEdge <= VIDEO_MAX_DIM &&
+            stat.size <= VIDEO_SKIP_MAX_BYTES
+          ) {
+            continue;
+          }
+        }
+        needWork.push(file);
+      }
+      mediaFiles = needWork;
+    } else if (targetFiles?.length) {
       mediaFiles = Array.from(new Set(targetFiles))
         .map((file) => path.resolve(file))
         .filter(
           (file) =>
             file.startsWith(rootResolved + path.sep) && isMediaFile(file),
         );
+      total = mediaFiles.length;
     } else {
       const files: string[] = [];
       await walkFiles(rootDir, files);
       mediaFiles = files.filter(isMediaFile);
+      total = mediaFiles.length;
     }
-    total = mediaFiles.length;
     await flush(true);
 
     const ops: any[] = [];
@@ -469,6 +525,10 @@ async function executeCompress(runId: string, targetFiles?: string[]) {
       await HuiyanMediaCompress.bulkWrite(ops.slice(i, i + 500));
     }
 
+    if (resume) {
+      skipped = Math.max(0, total - compressed - failed);
+      current = total;
+    }
     const finishedAt = new Date();
     await updateRunSafe(runId, {
       status: 'success' as MediaCompressRunStatus,
@@ -554,6 +614,50 @@ export async function startMediaCompressRun(
   executeCompress(runId, targetFiles).catch((err: any) => {
     console.error(
       `[media-compress] run=${runId} 执行异常:`,
+      err?.message || err,
+    );
+  });
+  return run;
+}
+
+export async function resumeMediaCompressRun(runId: string) {
+  const run: any = await HuiyanMediaCompressRun.findById(runId).lean();
+  if (!run) throw new Error('任务不存在');
+  if (run.status === 'success') throw new Error('任务已完成，无需重试');
+  if (run.status === 'running') {
+    const updatedMs = new Date(run.updatedAt || 0).getTime();
+    if (Date.now() - updatedMs < 60_000) {
+      throw new MediaCompressBusyError('任务仍在运行中，请稍后再试');
+    }
+  } else if (
+    await HuiyanMediaCompressRun.exists({
+      status: 'running',
+      _id: { $ne: run._id },
+    })
+  ) {
+    throw new MediaCompressBusyError();
+  }
+
+  try {
+    await HuiyanMediaCompressRun.updateOne(
+      { _id: run._id },
+      {
+        $set: {
+          status: 'running',
+          updatedAt: new Date(),
+          error: '',
+        },
+        $unset: { finishedAt: 1, durationMs: 1 },
+      },
+    );
+  } catch (err: any) {
+    if (err?.code === 11000) throw new MediaCompressBusyError();
+    throw err;
+  }
+
+  executeCompress(runId, undefined, true).catch((err: any) => {
+    console.error(
+      `[media-compress] run=${runId} 重试执行异常:`,
       err?.message || err,
     );
   });

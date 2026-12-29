@@ -50,6 +50,11 @@ function renderMcRuns(history) {
         </div>
         <div class="run-right">
           <span>${esc(pct)}</span>
+          ${
+            r.status === "running" || r.status === "failed"
+              ? `<button type="button" class="mc-retry" data-mc-retry="${esc(r.id)}" style="margin-left:8px;padding:3px 8px;font-size:12px">重试</button>`
+              : ""
+          }
         </div>
       </div>`;
     })
@@ -141,3 +146,24 @@ async function loadMediaCompress() {
 }
 
 $("refreshMediaCompress").addEventListener("click", loadMediaCompress);
+
+$("mcRuns").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-mc-retry]");
+  if (!btn) return;
+  const id = btn.getAttribute("data-mc-retry");
+  btn.disabled = true;
+  btn.textContent = "重试中…";
+  try {
+    const res = await fetch(
+      `/api/admin/ai/media-compress/runs/${encodeURIComponent(id)}/retry`,
+      { method: "POST" },
+    );
+    const payload = await res.json();
+    if (!res.ok || !payload.success) {
+      throw new Error(payload.message || "重试失败");
+    }
+  } catch (err) {
+    alert(err?.message || "重试失败");
+  }
+  await loadMediaCompress();
+});

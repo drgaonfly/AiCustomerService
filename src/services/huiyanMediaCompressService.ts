@@ -11,7 +11,6 @@ import HuiyanMediaCompressRun, {
   MediaCompressRunStatus,
   MediaCompressRunTrigger,
 } from '../models/huiyanMediaCompressRun';
-import HuiyanMediaCompressSetting from '../models/huiyanMediaCompressSetting';
 import { HUIYAN_MEDIA_TMP_ROOT } from './huiyanMediaService';
 
 const debug = createDebug('service:media-compress');
@@ -23,56 +22,12 @@ const IMAGE_SKIP_MAX_BYTES = 500 * 1024;
 const VIDEO_MAX_DIM = 1280;
 const VIDEO_SKIP_MAX_BYTES = 20 * 1024 * 1024;
 const VIDEO_LIMIT = 50 * 1024 * 1024;
-const DEFAULT_DAILY_TIME = '04:00';
 const PROGRESS_FLUSH_MS = 800;
+const HEARTBEAT_MS = 30_000;
+const STALE_RUN_MS = 15 * 60 * 1000;
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.mkv']);
-
-export interface MediaCompressConfig {
-  enabled: boolean;
-  dailyTime: string;
-  updatedAt?: Date | null;
-}
-
-const DEFAULT_MEDIA_COMPRESS_CONFIG: MediaCompressConfig = {
-  enabled: true,
-  dailyTime: DEFAULT_DAILY_TIME,
-};
-
-export async function getMediaCompressSetting(): Promise<MediaCompressConfig> {
-  const doc: any = await HuiyanMediaCompressSetting.findOne({
-    key: 'default',
-  }).lean();
-  if (!doc) return { ...DEFAULT_MEDIA_COMPRESS_CONFIG, updatedAt: null };
-  return {
-    enabled: doc.enabled !== false,
-    dailyTime: doc.dailyTime || DEFAULT_DAILY_TIME,
-    updatedAt: doc.updatedAt || null,
-  };
-}
-
-export async function saveMediaCompressSetting(input: {
-  enabled: boolean;
-  dailyTime: string;
-}): Promise<MediaCompressConfig> {
-  const doc: any = await HuiyanMediaCompressSetting.findOneAndUpdate(
-    { key: 'default' },
-    {
-      $set: {
-        enabled: input.enabled !== false,
-        dailyTime: input.dailyTime || DEFAULT_DAILY_TIME,
-      },
-      $setOnInsert: { key: 'default' },
-    },
-    { new: true, upsert: true, setDefaultsOnInsert: true },
-  ).lean();
-  return {
-    enabled: doc.enabled !== false,
-    dailyTime: doc.dailyTime || DEFAULT_DAILY_TIME,
-    updatedAt: doc.updatedAt || null,
-  };
-}
 
 interface CompressResult {
   savedBytes: number;
@@ -300,6 +255,10 @@ async function executeCompress(runId: string) {
       savedBytes,
     });
   };
+
+  const heartbeat = setInterval(() => {
+    void updateRunSafe(runId, { updatedAt: new Date() });
+  }, HEARTBEAT_MS);
 
   try {
     if (!fs.existsSync(rootDir)) {
@@ -534,6 +493,8 @@ async function executeCompress(runId: string) {
       error: message,
     });
     console.error(`[media-compress] run=${runId} 执行失败:`, message);
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
@@ -544,10 +505,20 @@ export class MediaCompressBusyError extends Error {
   }
 }
 
-export async function startMediaCompressRun(
-  trigger: MediaCompressRunTrigger,
-  scheduleDate?: string,
-) {
+export async function startMediaCompressRun(trigger: MediaCompressRunTrigger) {
+  await HuiyanMediaCompressRun.updateMany(
+    {
+      status: 'running',
+      updatedAt: { $lt: new Date(Date.now() - STALE_RUN_MS) },
+    },
+    {
+      $set: {
+        status: 'failed',
+        error: '任务超时中断',
+        finishedAt: new Date(),
+      },
+    },
+  );
   if (await HuiyanMediaCompressRun.exists({ status: 'running' })) {
     throw new MediaCompressBusyError();
   }
@@ -557,7 +528,6 @@ export async function startMediaCompressRun(
     run = await HuiyanMediaCompressRun.create({
       trigger,
       status: 'running',
-      scheduleDate,
       startedAt: new Date(),
     });
   } catch (err: any) {
@@ -575,6 +545,28 @@ export async function startMediaCompressRun(
   return run;
 }
 
+export function triggerMediaCompressAfterIngest(reason: string) {
+  void (async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        const run: any = await startMediaCompressRun('manual');
+        console.log(`[media-compress] ${reason}后触发压缩（run=${run?._id}）`);
+        return;
+      } catch (err) {
+        if (!(err instanceof MediaCompressBusyError)) {
+          console.error(
+            `[media-compress] ${reason}后触发压缩失败:`,
+            (err as any)?.message || err,
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+      }
+    }
+    debug('[media-compress] %s后触发压缩重试超时，跳过本次触发', reason);
+  })();
+}
+
 export function mediaCompressRunView(run: any) {
   const startedMs = run?.startedAt
     ? new Date(run.startedAt).getTime()
@@ -585,9 +577,8 @@ export function mediaCompressRunView(run: any) {
   const elapsedMs = Math.max(0, finishedMs - startedMs);
   return {
     id: String(run?._id || ''),
-    trigger: run?.trigger || 'schedule',
+    trigger: run?.trigger || 'manual',
     status: (run?.status || 'running') as MediaCompressRunStatus,
-    scheduleDate: run?.scheduleDate || '',
     total: Number(run?.total) || 0,
     current: Number(run?.current) || 0,
     compressed: Number(run?.compressed) || 0,

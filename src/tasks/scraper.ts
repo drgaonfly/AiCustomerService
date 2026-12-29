@@ -6,10 +6,6 @@ import {
   recoverInterruptedHuiyanSyncRuns,
 } from './cron/huiyanSync';
 import { cleanupExpiredLocalAlbums } from '../services/huiyanLocalImportService';
-import {
-  checkMediaCompressSchedule,
-  recoverInterruptedMediaCompressRuns,
-} from './cron/huiyanMediaCompress';
 import createDebug from 'debug';
 
 const debug = createDebug('cron:scraper');
@@ -29,7 +25,6 @@ async function bootstrap() {
   await setupDB();
   await setupRedis();
   await recoverInterruptedHuiyanSyncRuns();
-  await recoverInterruptedMediaCompressRuns();
   debug('[hookup-scraper] 连接成功，启动汇言同步定时任务...');
 
   await runLocalAlbumCleanup();
@@ -43,14 +38,6 @@ async function bootstrap() {
     } catch (err: any) {
       console.error(
         '[cron] checkHuiyanSyncSchedule 失败:',
-        err?.message || err,
-      );
-    }
-    try {
-      await checkMediaCompressSchedule();
-    } catch (err: any) {
-      console.error(
-        '[cron] checkMediaCompressSchedule 失败:',
         err?.message || err,
       );
     }

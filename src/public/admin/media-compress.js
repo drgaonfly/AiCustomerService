@@ -1,5 +1,4 @@
 "use strict";
-let mcDirty = false;
 const MC_STATUS_LABEL = { running: "压缩中", success: "已完成", failed: "失败" };
 const MC_STATUS_CLS = { running: "running", success: "on", failed: "off" };
 
@@ -58,15 +57,6 @@ function renderMcRuns(history) {
 }
 
 function renderMediaCompress(data) {
-  const cfg = data.config || {};
-  if (!mcDirty) {
-    $("mcEnabled").checked = cfg.enabled !== false;
-    $("mcDailyTime").value = cfg.dailyTime || "04:00";
-  }
-  $("mcConfigHint").textContent = cfg.updatedAt
-    ? `上次保存：${fmtTime(cfg.updatedAt)}`
-    : "使用默认设置，保存后生效";
-
   const totals = data.totals || {};
   $("mcTotals").innerHTML = [
     `<span class="stat">已压缩文件<b>${totals.compressedFiles ?? 0}</b></span>`,
@@ -84,7 +74,7 @@ function renderMediaCompress(data) {
     $("mcBar").style.width = "0%";
     $("mcProgressNum").textContent = "0 / 0";
     $("mcStats").innerHTML = "";
-    $("mcTaskHint").textContent = "暂无压缩任务，等待每日定时执行";
+    $("mcTaskHint").textContent = "暂无压缩任务，同步或本地导入完成后会自动压缩";
     $("mcError").hidden = true;
     return;
   }
@@ -109,7 +99,7 @@ function renderMediaCompress(data) {
     `<span class="stat">跳过（已压缩/已达标）<b>${task.skipped ?? 0}</b></span>`,
     `<span class="stat">失败<b>${task.failed ?? 0}</b></span>`,
     `<span class="stat">本轮节省<b>${esc(fmtBytes(task.savedBytes))}</b></span>`,
-    `<span class="stat">触发<b>${task.trigger === "manual" ? "手动" : "定时"}</b></span>`,
+    `<span class="stat">触发<b>${task.trigger === "schedule" ? "定时" : "入库触发"}</b></span>`,
   ];
   if (task.status === "running") {
     statParts.push(`<span class="stat">已耗时<b>${esc(fmtDuration(task.elapsedMs))}</b></span>`);
@@ -124,7 +114,7 @@ function renderMediaCompress(data) {
   } else if (task.status === "success") {
     hint = `本轮完成：扫描 ${total} 个媒体，压缩 ${task.compressed ?? 0} 个，跳过 ${task.skipped ?? 0} 个（已压缩或已达标），失败 ${task.failed ?? 0} 个，节省 ${fmtBytes(task.savedBytes)}。`;
   } else if (task.status === "failed") {
-    hint = "任务失败，已处理的数据不受影响；下一个定时周期或重新触发后会继续处理。";
+    hint = "任务失败，已处理的数据不受影响；下次入库触发后会继续处理。";
   }
   $("mcTaskHint").textContent = hint;
 
@@ -149,38 +139,4 @@ async function loadMediaCompress() {
   }
 }
 
-async function saveMediaCompress() {
-  const dailyTime = $("mcDailyTime").value.trim();
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dailyTime)) {
-    toast("请选择每天开始时间");
-    return;
-  }
-  const btn = $("saveMediaCompress");
-  btn.disabled = true;
-  try {
-    const res = await fetch("/api/admin/ai/media-compress/config", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: $("mcEnabled").checked,
-        dailyTime,
-      }),
-    });
-    const payload = await res.json();
-    if (!res.ok || !payload.success) throw new Error(payload.message || "保存失败");
-    mcDirty = false;
-    toast("压缩设置已保存");
-    await loadMediaCompress();
-  } catch (err) {
-    toast(err?.message || "保存失败");
-  } finally {
-    btn.disabled = false;
-  }
-}
-
 $("refreshMediaCompress").addEventListener("click", loadMediaCompress);
-$("saveMediaCompress").addEventListener("click", saveMediaCompress);
-["mcEnabled", "mcDailyTime"].forEach((id) => {
-  $(id).addEventListener("input", () => { mcDirty = true; });
-  $(id).addEventListener("change", () => { mcDirty = true; });
-});

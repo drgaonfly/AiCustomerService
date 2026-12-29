@@ -18,6 +18,7 @@ import {
   cacheHuiyanAlbumMedia,
   removeHuiyanAlbumMediaDirs,
 } from './huiyanMediaService';
+import { triggerMediaCompressAfterIngest } from './huiyanMediaCompressService';
 
 const debug = createDebug('service:huiyan-sync');
 
@@ -546,6 +547,7 @@ async function executeSync(runId: string, cfg: SyncConfig) {
     console.log(
       `[huiyan-sync] run=${runId} 同步完成，共 ${current} 条，保存 ${saved} 条（新增 ${created}，更新 ${updated}），清理 ${removed} 条`,
     );
+    triggerMediaCompressAfterIngest('同步完成');
   } catch (err: any) {
     const finishedAt = new Date();
     const message = String(err?.message || err);

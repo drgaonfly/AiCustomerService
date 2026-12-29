@@ -18,6 +18,7 @@ import {
   huiyanAlbumMediaUrlPrefix,
   removeHuiyanAlbumMediaDirs,
 } from './huiyanMediaService';
+import { triggerMediaCompressAfterIngest } from './huiyanMediaCompressService';
 
 const execFileAsync = promisify(execFile);
 const scriptsDir = path.resolve(__dirname, '../../scripts');
@@ -890,6 +891,7 @@ async function runImport(
     job.phase = 'done';
     job.message = `已导入 ${albums.length} 条笔记到数据库；媒体成功 ${job.mediaDone} / ${job.mediaTotal}`;
     job.finishedAt = new Date().toISOString();
+    triggerMediaCompressAfterIngest('本地导入完成');
   } finally {
     await fs.promises
       .rm(tmpDir, { recursive: true, force: true })

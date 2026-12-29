@@ -1,16 +1,11 @@
 import { Request, Response } from 'express';
 import HuiyanMediaCompress from '../models/huiyanMediaCompress';
 import HuiyanMediaCompressRun from '../models/huiyanMediaCompressRun';
-import {
-  getMediaCompressSetting,
-  mediaCompressRunView,
-  saveMediaCompressSetting,
-} from '../services/huiyanMediaCompressService';
+import { mediaCompressRunView } from '../services/huiyanMediaCompressService';
 
 export async function getMediaCompressState(_req: Request, res: Response) {
   try {
-    const [config, docs, groups] = await Promise.all([
-      getMediaCompressSetting(),
+    const [docs, groups] = await Promise.all([
       HuiyanMediaCompressRun.find({}).sort({ startedAt: -1 }).limit(20).lean(),
       HuiyanMediaCompress.aggregate([
         {
@@ -47,7 +42,6 @@ export async function getMediaCompressState(_req: Request, res: Response) {
     res.json({
       success: true,
       data: {
-        config,
         running: Boolean(currentRun),
         currentRun,
         lastRun: lastFinished ? mediaCompressRunView(lastFinished) : currentRun,
@@ -59,30 +53,6 @@ export async function getMediaCompressState(_req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: `加载媒体压缩状态失败：${err?.message || err}`,
-    });
-  }
-}
-
-export async function updateMediaCompressConfig(req: Request, res: Response) {
-  try {
-    const body = req.body || {};
-    const dailyTime = String(body.dailyTime ?? '').trim();
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dailyTime)) {
-      res.status(400).json({
-        success: false,
-        message: '开始时间格式应为 HH:mm（例如 04:00）',
-      });
-      return;
-    }
-    const config = await saveMediaCompressSetting({
-      enabled: body.enabled !== false,
-      dailyTime,
-    });
-    res.json({ success: true, data: { config } });
-  } catch (err: any) {
-    res.status(500).json({
-      success: false,
-      message: `保存媒体压缩设置失败：${err?.message || err}`,
     });
   }
 }

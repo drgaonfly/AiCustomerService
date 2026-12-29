@@ -1,12 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export type MediaCompressRunStatus = 'running' | 'success' | 'failed';
-export type MediaCompressRunTrigger = 'schedule' | 'manual';
+export type MediaCompressRunTrigger = 'manual';
 
 export interface IHuiyanMediaCompressRun extends Document {
   trigger: MediaCompressRunTrigger;
   status: MediaCompressRunStatus;
-  scheduleDate?: string;
   total: number;
   current: number;
   compressed: number;
@@ -23,16 +22,14 @@ const huiyanMediaCompressRunSchema = new Schema<IHuiyanMediaCompressRun>(
   {
     trigger: {
       type: String,
-      enum: ['schedule', 'manual'],
-      default: 'schedule',
-      index: true,
+      enum: ['manual'],
+      default: 'manual',
     },
     status: {
       type: String,
       enum: ['running', 'success', 'failed'],
       default: 'running',
     },
-    scheduleDate: { type: String, index: true },
     total: { type: Number, default: 0 },
     current: { type: Number, default: 0 },
     compressed: { type: Number, default: 0 },
@@ -47,7 +44,6 @@ const huiyanMediaCompressRunSchema = new Schema<IHuiyanMediaCompressRun>(
   { timestamps: true },
 );
 
-huiyanMediaCompressRunSchema.index({ trigger: 1, scheduleDate: 1 });
 huiyanMediaCompressRunSchema.index(
   { status: 1 },
   {

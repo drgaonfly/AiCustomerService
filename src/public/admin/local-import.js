@@ -3,7 +3,6 @@ const PRESET_DATA_PATH = "%APPDATA%\\com.huiyan.app\\v3\\data";
 const LOCAL_AGENT_BASE = "http://127.0.0.1:17888";
 const LOCAL_AGENT_TOKEN = "li_9f3c2a7e1b6d4f80a5c2e7d1b9f0436c";
 const LOCAL_HELPER_STATE_KEY = "huiyanLocalHelper.v1";
-const LOCAL_HELPER_INTERVAL_MS = 5000;
 
 let localImportAccounts = [];
 let localImportAccountsSig = "";
@@ -14,9 +13,9 @@ let localAgentInited = false;
 let localImportScanning = false;
 let localUploadXhr = null;
 let localUploadingKey = "";
-let localHelperTimer = null;
 let localHelperBusy = false;
 let localHelperAbort = null;
+let localAgentEvents = null;
 
 function loadLocalHelperState() {
   try {
@@ -212,7 +211,7 @@ function updateLocalExportHint() {
   const hint = $("localExportHint");
   if (!hint) return;
   if (!localAgentConnected) {
-    hint.textContent = "请先启动本地小助手（start-local-import-agent.bat）并刷新连接";
+    hint.textContent = "请先启动本地小助手程序并刷新连接";
     return;
   }
   const selected = selectedLocalAccounts();
@@ -245,19 +244,70 @@ function updateLocalExportButton() {
     localImportScanning;
 }
 
-function stopLocalHelperTimer() {
-  if (localHelperTimer) {
-    clearInterval(localHelperTimer);
-    localHelperTimer = null;
+function applyAgentSnapshot(data) {
+  const accounts = normalizeAgentAccounts(data?.accounts);
+  localAgentConnected = true;
+  localAgentInited = true;
+  const help = $("localAgentHelp");
+  if (help) help.hidden = true;
+  const info = $("localDirInfo");
+  if (info) {
+    info.textContent = `读取目录：${data?.rootPath || PRESET_DATA_PATH}，共 ${accounts.length} 个账号 ISAR`;
   }
+  applyLocalAccounts(accounts);
+  updateLocalStatusBadge();
+  if (localHelperState.running) void localHelperTick();
 }
 
-function startLocalHelperTimer() {
-  if (localHelperTimer) return;
-  localHelperTimer = setInterval(() => {
-    void localHelperTick();
-  }, LOCAL_HELPER_INTERVAL_MS);
-  void localHelperTick();
+function applyAgentDirectoryError(message) {
+  localAgentConnected = true;
+  localAgentInited = true;
+  const help = $("localAgentHelp");
+  if (help) help.hidden = true;
+  const info = $("localDirInfo");
+  if (info) info.textContent = `读取本地目录失败：${message}`;
+  localImportAccounts = [];
+  localImportAccountsSig = "";
+  const list = $("localAccountList");
+  if (list) {
+    list.innerHTML = `<div class="empty">读取本地目录失败，请检查汇言本地数据目录</div>`;
+  }
+  updateLocalStatusBadge();
+  updateLocalExportHint();
+  updateLocalExportButton();
+}
+
+function handleAgentPayload(payload) {
+  if (!payload?.success) {
+    applyAgentDirectoryError(payload?.message || "读取本地目录失败");
+    return;
+  }
+  applyAgentSnapshot(payload.data);
+}
+
+function connectLocalAgentEvents() {
+  if (localAgentEvents) return;
+  const es = new EventSource(
+    `${LOCAL_AGENT_BASE}/events?token=${encodeURIComponent(LOCAL_AGENT_TOKEN)}`,
+  );
+  localAgentEvents = es;
+  es.addEventListener("snapshot", (event) => {
+    let payload = null;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    handleAgentPayload(payload);
+  });
+  es.onopen = () => {
+    if (!localAgentConnected) void refreshLocalAgentAccounts(false);
+  };
+  es.onerror = () => {
+    if (localAgentConnected) {
+      applyDisconnected(new Error("与本地小助手的连接已断开"));
+    }
+  };
 }
 
 function applyLocalAccounts(accounts) {
@@ -276,37 +326,15 @@ async function refreshLocalAgentAccounts(manual = false) {
   localImportScanning = true;
   updateLocalExportButton();
   try {
-    const data = await localAgentJson("/accounts", 6000);
-    const accounts = normalizeAgentAccounts(data?.accounts);
-    localAgentConnected = true;
-    localAgentInited = true;
-    const help = $("localAgentHelp");
-    if (help) help.hidden = true;
-    const info = $("localDirInfo");
-    if (info) {
-      info.textContent = `读取目录：${data?.rootPath || PRESET_DATA_PATH}，共 ${accounts.length} 个账号 ISAR`;
-    }
-    applyLocalAccounts(accounts);
-    updateLocalStatusBadge();
-    if (localHelperState.running) startLocalHelperTimer();
+    const data = await localAgentJson(
+      `/accounts${manual ? "?refresh=1" : ""}`,
+      6000,
+    );
+    applyAgentSnapshot(data);
     return true;
   } catch (err) {
     if (err?.agentError) {
-      localAgentConnected = true;
-      localAgentInited = true;
-      const help = $("localAgentHelp");
-      if (help) help.hidden = true;
-      const info = $("localDirInfo");
-      if (info) info.textContent = `读取本地目录失败：${err.message}`;
-      localImportAccounts = [];
-      localImportAccountsSig = "";
-      const list = $("localAccountList");
-      if (list) {
-        list.innerHTML = `<div class="empty">读取本地目录失败，请检查汇言本地数据目录</div>`;
-      }
-      updateLocalStatusBadge();
-      updateLocalExportHint();
-      updateLocalExportButton();
+      applyAgentDirectoryError(err.message);
     } else {
       applyDisconnected(err);
     }
@@ -387,23 +415,13 @@ function uploadLocalAccount(acc, file) {
 }
 
 async function localHelperTick() {
-  if (!localHelperState.running || localHelperBusy) return;
+  if (!localHelperState.running || localHelperBusy || !localAgentConnected) {
+    return;
+  }
   localHelperBusy = true;
-  let refreshedNow = false;
   try {
-    if (!localAgentConnected) {
-      const ok = await refreshLocalAgentAccounts(false);
-      if (!ok) return;
-      refreshedNow = true;
-    }
-
     const job = await readServerLocalJob();
     if (job && job.status === "running") return;
-
-    if (!refreshedNow) {
-      const ok = await refreshLocalAgentAccounts(false);
-      if (!ok) return;
-    }
     if (!localHelperState.running) return;
 
     const pending = localImportAccounts.find(
@@ -503,7 +521,6 @@ function toggleLocalHelper() {
   if (localHelperState.running) {
     localHelperState.running = false;
     saveLocalHelperState();
-    stopLocalHelperTimer();
     if (localHelperAbort) {
       try {
         localHelperAbort.abort();
@@ -526,7 +543,7 @@ function toggleLocalHelper() {
     return;
   }
   if (!localAgentConnected) {
-    toast("请先启动本地小助手 start-local-import-agent.bat");
+    toast("请先启动本地小助手程序");
     return;
   }
   if (!selectedLocalAccounts().length) {
@@ -538,7 +555,7 @@ function toggleLocalHelper() {
   updateLocalStatusBadge();
   updateLocalExportHint();
   updateLocalExportButton();
-  startLocalHelperTimer();
+  void localHelperTick();
   toast("已启动自动导入，将自动检查已勾选 ISAR 的更新");
 }
 
@@ -558,8 +575,8 @@ async function loadLocalImport() {
   updateLocalStatusBadge();
   updateLocalExportHint();
   updateLocalExportButton();
-  const ok = await refreshLocalAgentAccounts(false);
-  if (ok && localHelperState.running) startLocalHelperTimer();
+  connectLocalAgentEvents();
+  await refreshLocalAgentAccounts(false);
   await pollLocalImportJob(true);
 }
 

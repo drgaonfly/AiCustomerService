@@ -274,9 +274,9 @@
           <span id="localDirStatus" class="status">连接中…</span>
         </span>
       </h2>
-      <div class="hint">本地小助手读取预设目录：<span class="local-preset-path" id="copyPresetPath" title="点击复制">%APPDATA%\com.huiyan.app\v3\data</span>。在本机双击 <b>start-local-import-agent.bat</b> 启动小助手（或运行 <b>npm run local-import-agent</b>），保持窗口开启；后台连接后勾选一个或多个账号，点击「启动自动导入」。启动后页面保持打开，会定时检查所选 ISAR 是否有更新并自动上传解码导入（仅取 48 小时内发布的笔记）。</div>
+      <div class="hint">本地小助手读取预设目录：<span class="local-preset-path" id="copyPresetPath" title="点击复制">%APPDATA%\com.huiyan.app\v3\data</span>。在本机双击本地导入小助手 exe 启动（开发时可运行 <b>start-local-import-agent.bat</b>），保持窗口开启；后台连接后勾选一个或多个账号，点击「启动自动导入」。启动后页面保持打开，小助手会在本地检查所选 ISAR 更新并通知页面自动上传解码导入（仅取 48 小时内发布的笔记）。</div>
       <div class="hint" id="localDirInfo"></div>
-      <div class="hint" id="localAgentHelp" hidden>本地小助手未运行：在本机项目目录双击 <b>start-local-import-agent.bat</b>（或运行 <b>npm run local-import-agent</b>），然后点刷新。若已启动仍连不上，请允许浏览器访问本机 127.0.0.1。</div>
+      <div class="hint" id="localAgentHelp" hidden>本地小助手未运行：请在本机双击本地导入小助手 exe（开发环境可双击 <b>start-local-import-agent.bat</b>），然后点刷新。若已启动仍连不上，请允许浏览器访问本机 127.0.0.1。</div>
       <div class="bot-list local-account-list" id="localAccountList"><div class="empty">连接本地小助手…</div></div>
       <div class="foot">
         <button type="button" id="refreshLocalAccounts" style="padding:6px 12px;font-size:12.5px">刷新</button>
@@ -462,6 +462,6 @@ function fmtTime(iso) {
 <script src="/admin/messages.js?v=20261218-4"></script>
 <script src="/admin/analytics.js?v=20261227-1"></script>
 <script src="/admin/lookup.js?v=20261229-2"></script>
-<script src="/admin/local-import.js?v=20261229-15"></script>
+<script src="/admin/local-import.js?v=20261229-16"></script>
 <script src="/admin/admin.js?v=20261229-1"></script></body>
 </html>

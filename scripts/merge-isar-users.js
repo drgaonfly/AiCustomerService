@@ -137,9 +137,8 @@ for (const [uid, user] of users.entries()) {
       return ka < kb ? -1 : ka > kb ? 1 : 0;
     });
   notes.forEach((note, index) => {
-    const noteKey = String((note && note.msgId) ?? '').trim() || `idx-${index + 1}`;
     merged.push({
-      albumId: `${account}-${noteKey}`,
+      albumId: `${account}-${index + 1}`,
       account,
       userId: user.userId,
       nickname: user.nickname,

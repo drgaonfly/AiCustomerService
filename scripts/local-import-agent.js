@@ -6,11 +6,12 @@ const path = require('path');
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.LOCAL_IMPORT_PORT) || 17888;
 const AGENT_TOKEN = 'li_9f3c2a7e1b6d4f80a5c2e7d1b9f0436c';
-const SCAN_INTERVAL_MS = 5000;
 
 const countCache = new Map();
 const sseClients = new Set();
 let scanning = false;
+let rootWatcher = null;
+let scanDebounceTimer = null;
 let snapshot = { rootPath: localDataRoot(), accounts: [], scannedAt: '', error: '' };
 
 function localDataRoot() {
@@ -257,6 +258,29 @@ async function scanNow() {
   return snapshot;
 }
 
+function scheduleScan() {
+  if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+  scanDebounceTimer = setTimeout(() => {
+    scanDebounceTimer = null;
+    void scanNow();
+  }, 400);
+}
+
+function startRootWatcher() {
+  const root = localDataRoot();
+  try {
+    rootWatcher = fs.watch(root, { recursive: true }, (_eventType, filename) => {
+      if (filename && !/\.isar$/i.test(String(filename))) return;
+      scheduleScan();
+    });
+    rootWatcher.on('error', (err) => {
+      console.error(`目录监听异常：${err?.message || err}`);
+    });
+  } catch (err) {
+    console.error(`无法监听目录 ${root}：${err?.message || err}`);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(req, res);
   if (req.method === 'OPTIONS') {
@@ -345,7 +369,5 @@ server.listen(PORT, HOST, () => {
   console.log(`读取目录：${localDataRoot()}`);
   console.log('请保持此窗口开启；在后台「本地导入」页点击刷新即可连接。');
   void scanNow();
-  setInterval(() => {
-    void scanNow();
-  }, SCAN_INTERVAL_MS);
+  startRootWatcher();
 });

@@ -15,6 +15,7 @@ let localUploadXhr = null;
 let localUploadingKey = "";
 let localHelperBusy = false;
 let localHelperAbort = null;
+let localHelperRetryTimer = null;
 let localAgentEvents = null;
 
 function loadLocalHelperState() {
@@ -205,6 +206,30 @@ function selectedLocalAccounts() {
   return localImportAccounts.filter((acc) =>
     localImportSelectedKeys.has(localAccountKey(acc)),
   );
+}
+
+function hasPendingLocalUpload() {
+  return localImportAccounts.some(
+    (acc) =>
+      localImportSelectedKeys.has(localAccountKey(acc)) &&
+      localHelperState.fingerprints[localAccountKey(acc)] !==
+        localFileFingerprint(acc),
+  );
+}
+
+function clearLocalHelperRetry() {
+  if (localHelperRetryTimer) {
+    clearTimeout(localHelperRetryTimer);
+    localHelperRetryTimer = null;
+  }
+}
+
+function scheduleLocalHelperRetry(delayMs = 5000) {
+  if (!localHelperState.running || localHelperRetryTimer) return;
+  localHelperRetryTimer = setTimeout(() => {
+    localHelperRetryTimer = null;
+    void localHelperTick();
+  }, delayMs);
 }
 
 function updateLocalExportHint() {
@@ -419,11 +444,8 @@ async function localHelperTick() {
     return;
   }
   localHelperBusy = true;
+  clearLocalHelperRetry();
   try {
-    const job = await readServerLocalJob();
-    if (job && job.status === "running") return;
-    if (!localHelperState.running) return;
-
     const pending = localImportAccounts.find(
       (acc) =>
         localImportSelectedKeys.has(localAccountKey(acc)) &&
@@ -431,6 +453,13 @@ async function localHelperTick() {
           localFileFingerprint(acc),
     );
     if (!pending) return;
+
+    const job = await readServerLocalJob();
+    if (job && job.status === "running") {
+      scheduleLocalHelperRetry();
+      return;
+    }
+    if (!localHelperState.running) return;
 
     const key = localAccountKey(pending);
     const fp = localFileFingerprint(pending);
@@ -514,6 +543,9 @@ async function localHelperTick() {
     }
     localHelperBusy = false;
     updateLocalExportButton();
+    if (localHelperState.running && hasPendingLocalUpload()) {
+      scheduleLocalHelperRetry();
+    }
   }
 }
 
@@ -521,6 +553,7 @@ function toggleLocalHelper() {
   if (localHelperState.running) {
     localHelperState.running = false;
     saveLocalHelperState();
+    clearLocalHelperRetry();
     if (localHelperAbort) {
       try {
         localHelperAbort.abort();
@@ -555,6 +588,7 @@ function toggleLocalHelper() {
   updateLocalStatusBadge();
   updateLocalExportHint();
   updateLocalExportButton();
+  clearLocalHelperRetry();
   void localHelperTick();
   toast("已启动自动导入，将自动检查已勾选 ISAR 的更新");
 }

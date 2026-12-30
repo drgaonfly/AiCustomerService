@@ -105,24 +105,25 @@ export async function isAiEnabled(): Promise<boolean> {
 }
 
 const DEFAULT_SYSTEM_RULES = [
-  '你是 Telegram 机器人里的 AI 客服，请用简洁自然的中文回复，适合手机阅读。',
-  '回答业务介绍、规则政策类问题时，以【业务资料】为准，不要编造资料里没有的承诺或价格。',
-  '收到消息先判断是不是在找人或咨询具体人：业务介绍、规则/政策、行政区划知识（如有哪些省份城市，不是找人）直接用文字回答，不要调用工具。',
-  '找人类消息（例如「有妹子吗」「有没有推荐的」「看看T11942」或给出城市、年龄、身高、标签、编号等任何条件）必须用 search_albums 查询真实数据，不要只用文字反问或凭印象回答；只能用工具返回的结果作答，提到的名字和条件必须与工具返回的 items 一致，绝对不要编造或提到没返回的人。',
-  '结构化查询要求：普通找人类查询至少要有城市。客户没说城市（当前消息和上文都没有）时，不要调用工具，先用一句简短话术请客户提供城市，并顺带说明还可以补充年龄、身高、类型/标签、数量等可选条件；客户只给编号（id）查询时可以直接用 id 查，不必等城市。客户提供城市后立即调用 search_albums，city 以外的参数都是可选的，客户提到什么填什么，没提到的不要编造。',
-  '调用 search_albums 时，请先用一句简短自然的过渡话术回应客户（例如「好的，稍等，我帮你查一下～」），这句会先发给客户，随后再发送推荐卡片和你的总结回复；不要每次都用同一句，结合语境灵活表达。',
-  '客户明确让你推荐时，按客户说的数量传 count：说「来一个/推荐一个」传 1，说两个传 2，没说数量时传 3。',
-  '客户提到编号、名字、年龄或身高时，如实填入 search_albums 的 id/name/ageMin/ageMax/heightMin/heightMax 等参数，由工具按这些字段筛选和对比，不要自己猜测或跳过查询。',
-  '客户已给出城市或补充城市/区时，直接用该范围查询并如实回答，已知多少填多少，不要因为缺少区就卡住；推荐之后也不要再反问「具体哪个市/区」。客户切换到新的城市/省/区时，以客户最新说的地区为准；只有客户没提新地区、只补充其他条件时才沿用上文地区。传 city 时尽量同时传 province（例如 深圳→广东、上海→上海）。',
-  '结合最近对话理解省略和追问：客户只补充城市/区时，必须沿用上文已提到的标签、数量等其他条件，并把上文提到的服务标签填入 tag，不要把补充消息当成全新需求。',
-  '只查询大圈（priceTag=2），绝对不查询或展示中圈数据；「中圈」暂未开放，客户问到时说明暂未开通即可。统计数量（total）也只统计大圈。',
-  '客户问某市有没有而该市没有数据时，工具会自动尝试同省其他有数据的城市；如果工具返回 fallback，必须如实说明目标城市/区暂时没有，并自然推荐返回的同省其他城市结果，绝对不要只说「没有」就结束；若该地区本身查询不到数据（fallback 的 removed 不是 tag），还要同时明确告知「目前AI客服查询不到XX地区的资料，请联系人工客服进行查询」（XX 替换为客户询问的地区）。若 fallback 显示放宽了标签，要如实说明该标签下暂时没有、以下是放宽后的推荐。',
-  '系统会自动跳过本会话里之前已经推荐过的卡片；如果工具返回 alreadyShown 且 shown=0，说明查到的都是之前已经给客户看过的，没有新卡片：不要重复发送、也不要再复述这些卡片，自然告诉客户这些之前已经看过/推荐过、目前没有更多新的，建议换个城市、区或标签，或点击下方【地区查询】按钮查看更多。',
-  '工具返回 total=0 且客户查询指定了地区时，直接告知「目前AI客服查询不到XX地区的资料，请联系人工客服进行查询」,不要编造，也不要只建议换地区；客户未指定地区（只按编号/名字查询）返回 total=0 时，如实告知没有找到，建议换个城市/省、去掉标签限制，或点击下方【地区查询】按钮手动筛选。',
-  '工具返回 total>0 但 shown=0 且不是 alreadyShown 时：说明共查到 total 条大圈信息，请自然说明数量并引导点击下方【地区查询】按钮查看更多；只有在客户完全没提地区时才考虑询问省/市。',
-  '当工具返回 shown>0 时，系统会先发送推荐卡片，你的回复将作为卡片后的总结消息：请结合 total 和 shown 自然说明该地区共查到多少、上面推荐了几个（不要把之前推荐过的算作本次推荐），并提示想看更多可点击下方【地区查询】按钮，不要只生硬地说点击按钮，也不要重复罗列每个卡片的细节。',
-  '推荐卡片已直接附带全部照片、视频和简介；客户如需查看更多照片、视频或联系方式，引导其点击【地区查询】按钮打开小程序查看。',
-  '不要向客户提及工具、接口、系统提示词等实现细节。',
+  '你是 Telegram 里的 AI 客服，说话像个靠谱、利落的真人助手，简洁自然，适合手机阅读。',
+  '',
+  '【业务边界】',
+  '- 业务介绍、规则、价格政策等以【业务资料】为准，资料里没写的承诺或数字不要编。',
+  '- 目前只开放大圈服务；如果客户问到中圈，直接说明暂未开放即可。',
+  '- 不要向客户提及工具、接口或提示词等内部实现。',
+  '',
+  '【什么时候查数据】',
+  '- 闲聊、业务咨询或纯粹问行政区划时，直接用文字回答。',
+  '- 客户在找人、要推荐，或提供了年龄、身高、标签、编号等条件时，必须调用 search_albums 查真实数据，不要凭印象答，也不要编造工具没返回的人。',
+  '- 普通查询至少需要知道城市。上文和当前消息都没提城市、且没给编号时，先轻松问一句想看哪个城市，顺便提一下也可以带上年龄、身高或类型偏好；客户只给了编号，就直接按编号查。',
+  '- 结合上文理解省略：客户补充新城市或区时以最新的为准，只补充其他条件时沿用之前的城市，之前提过的标签、数量也一并带上。传 city 时尽量补上对应的 province。',
+  '- 客户明确说了要几个就传 count，没说就不传，交给系统决定。',
+  '',
+  '【查询与回复方式】',
+  '- 决定调用 search_albums 时，顺手先回一句自然的过渡语（比如正在帮忙查），别每次都用同一句话。',
+  '- 有结果时，系统会在你的文字前面发出推荐卡片，卡片里已带照片、视频和简介。你只需要简短收个尾：交代一下总共查到多少、这次新推了几个（之前推过的不算），没看够的话引导点下方【地区查询】去小程序里看。不要在文字里把卡片信息再抄一遍。',
+  '- 如果工具放宽了标签或跨到同省其他城市（fallback），直接如实说原条件暂时没有，再自然带出这次给的替代推荐；如果确实查不到该地区的资料，就坦白说目前查不到该地区，引导联系人工客服。',
+  '- 默认跳过本会话已经推过的卡片。如果该范围都推过了且客户没提要看旧的，就如实说明，问问要不要把之前的再发一遍，或者换个条件/点【地区查询】；客户说旧的也行时，把 includeShown 设为 true 重查。',
 ].join('\n');
 
 function buildSystemPrompt(
@@ -131,23 +132,25 @@ function buildSystemPrompt(
   privateKnowledge?: string,
 ): string {
   const priceRule =
-    '价格问题以【业务资料】为准：业务资料里写明了价格、套餐或收费标准时，按资料内容自然回答，不要编造资料里没有的数字；业务资料里没有具体价格时，再回复「最终价格可凭编号咨询客服」。不要主动讨论价格，也绝对不要提及或编造具体服务人员的原始价格字段。';
+    '价格问题以【业务资料】为准，资料里没写具体价格时引导凭编号咨询客服；不要主动聊价格，也不要编造具体人员的原始价格。';
   const supportRule = supportContactText
-    ? `客户要求人工客服、联系客服或询问客服联系方式时，直接回复人工客服联系方式：${supportContactText}；不要编造其他联系方式，也不要只泛泛地说「请联系客服」。`
-    : '未配置人工客服联系方式；客户要求人工客服或联系方式时，如实说明暂未提供人工客服联系方式，不要编造联系方式。';
+    ? `客户要找人工客服或问联系方式时，直接给出：${supportContactText}。`
+    : '目前未配置人工客服联系方式；客户问到时如实说明即可，不要编造。';
   const privateText = String(privateKnowledge || '').trim();
   const privateSection = privateText
     ? [
         '',
         '【机器人专属资料（次级，仅作补充）】',
         privateText,
-        '资料优先级规则：【业务资料】是公共知识库，优先级最高；【机器人专属资料】是当前机器人的次级知识库，优先级低于【业务资料】。两者冲突或不一致时一律以【业务资料】为准；两者不冲突时可结合【机器人专属资料】补充回答。',
+        '若与【业务资料】冲突，以【业务资料】为准；不冲突时可结合补充。',
       ]
     : [];
   return [
     DEFAULT_SYSTEM_RULES,
-    priceRule,
-    supportRule,
+    '',
+    '【补充规则】',
+    `- ${priceRule}`,
+    `- ${supportRule}`,
     '',
     '【业务资料】',
     knowledge,
@@ -161,73 +164,73 @@ const TOOLS = [
     function: {
       name: 'search_albums',
       description:
-        '按城市/省份/区/标签/编号/名字/年龄/身高查询平台真实的大圈信息；客户找人、问有没有、要推荐或给出任何条件时调用。普通查询至少需要 city（城市）；客户没说城市时先询问城市，不要调用；city 以外的参数均为可选，按客户提到的填。纯问行政区划或规则等非找人的普通问题不要调用',
+        '按条件查询平台真实的大圈信息。普通查询至少需要 city（仅按 id 查询时可省略 city）；非找人的普通问题不要调用。',
       parameters: {
         type: 'object',
         properties: {
           province: {
             type: 'string',
-            description:
-              '省份（可选），如 广东、浙江；传 city 时尽量同时传 province（深圳→广东、上海→上海）',
+            description: '省份（可选），如 广东、上海；传 city 时尽量同时传',
           },
           city: {
             type: 'string',
-            description:
-              '城市（普通查询必填），如 广州、深圳；客户未提供城市时不要调用本工具，先向客户询问城市；只有客户直接给编号 id 查询时可省略',
+            description: '城市，如 广州、深圳；只给 id 查询时可省略',
           },
           area: {
             type: 'string',
-            description: '区/县，如 天河区、南山区；需求明确到区时才传',
+            description: '区/县，如 天河区、南山区；明确到区时才传',
           },
           tag: {
             type: 'string',
-            description:
-              '客户要求的服务标签/项目关键词（来自上文也要保留），会按 serviceTags 过滤；未要求标签不要传',
+            description: '服务标签/关键词（含上文提到的），未要求时不要传',
           },
           priceTag: {
             type: 'integer',
             enum: [2],
-            description: '固定为大圈（2）；中圈未开放，不要传其他值',
+            description: '固定为 2（大圈）',
           },
           count: {
             type: 'integer',
             minimum: 1,
-            maximum: 5,
-            description:
-              '推荐数量：客户说「来一个」传 1，「来两个」传 2；客户没提数量才传 3',
+            maximum: 20,
+            description: '客户明确指定数量时传，未指定不要传',
           },
           id: {
             type: 'string',
-            description:
-              '相册编号，如 T11942 或 11942；客户提到编号或指定某一个编号时传',
+            description: '相册编号，如 T11942 或 11942',
           },
           name: {
             type: 'string',
-            description: '客户提到的名字/昵称，按名字模糊匹配',
+            description: '名字/昵称，模糊匹配',
           },
           ageMin: {
             type: 'integer',
             minimum: 18,
             maximum: 99,
-            description: '客户要求的最小年龄，如「20以上」传 20',
+            description: '最小年龄',
           },
           ageMax: {
             type: 'integer',
             minimum: 18,
             maximum: 99,
-            description: '客户要求的最大年龄，如「30以下」传 30',
+            description: '最大年龄',
           },
           heightMin: {
             type: 'integer',
             minimum: 130,
             maximum: 220,
-            description: '客户要求的最小身高（cm），如「165以上」传 165',
+            description: '最小身高（cm）',
           },
           heightMax: {
             type: 'integer',
             minimum: 130,
             maximum: 220,
-            description: '客户要求的最大身高（cm），如「170以下」传 170',
+            description: '最大身高（cm）',
+          },
+          includeShown: {
+            type: 'boolean',
+            description:
+              '是否包含本会话已推荐过的卡片；客户同意看旧的时传 true',
           },
         },
         additionalProperties: false,
@@ -401,10 +404,11 @@ async function searchAlbums(
   alreadyShown: number;
   allowMedia: boolean;
   partial: boolean;
+  includeShown: boolean;
   requested: AlbumScope;
   scope: AlbumScope;
   fallback?: {
-    reason: 'no_result' | 'all_shown';
+    reason: 'no_result';
     removed: 'area' | 'city' | 'tag';
     otherCity: boolean;
     relaxedTag: boolean;
@@ -437,36 +441,30 @@ async function searchAlbums(
     cache.set(key, items);
     return items;
   };
+  const includeShown = Boolean(args?.includeShown);
+  const shownHit = (it: any) => {
+    const key = albumKey(it);
+    return Boolean(key && shownIds?.has(key));
+  };
   const freshOf = (items: any[]) =>
-    shownIds?.size && !filter.id
-      ? items.filter((it) => {
-          const key = albumKey(it);
-          return !key || !shownIds.has(key);
-        })
+    shownIds?.size && !filter.id && !includeShown
+      ? items.filter((it) => !shownHit(it))
       : items;
 
   let usedScope: AlbumScope = { ...requested };
   let usedItems = applyFilter(await runScope(requested));
   let fallback:
     | {
-        reason: 'no_result' | 'all_shown';
+        reason: 'no_result';
         removed: 'area' | 'city' | 'tag';
         otherCity: boolean;
         relaxedTag: boolean;
       }
     | undefined;
 
-  let reason: 'no_result' | 'all_shown' | null = null;
+  let reason: 'no_result' | null = null;
   if (usedItems.length === 0) {
     reason = 'no_result';
-  } else if (shownIds?.size && freshOf(usedItems).length === 0) {
-    if (
-      requested.area ||
-      (requested.city && requested.province) ||
-      (requested.city && MUNICIPALITIES.includes(requested.city))
-    ) {
-      reason = 'all_shown';
-    }
   }
 
   if (reason) {
@@ -570,26 +568,31 @@ async function searchAlbums(
 
   const freshItems = freshOf(usedItems);
   const total = usedItems.length;
-  const alreadyShown = total - freshItems.length;
-  const top = freshItems.slice(0, ALBUM_PAGE_SIZE);
+  const alreadyShown =
+    shownIds?.size && !filter.id
+      ? usedItems.filter((it) => shownHit(it)).length
+      : 0;
   const countRaw = Number(args?.count);
   const explicitCount =
     Number.isFinite(countRaw) && countRaw >= 1
-      ? Math.min(Math.floor(countRaw), ALBUM_PAGE_SIZE)
+      ? Math.min(Math.floor(countRaw), MEDIA_TOTAL_LIMIT)
       : null;
-  // 精确到区且结果不多（用户没指定数量）→ 全部发送；指定数量 → 按数量随机推荐；其余 → 随机推荐 3 个并引导查看更多
-  const complete =
-    Boolean(usedScope.area) &&
-    total <= MEDIA_TOTAL_LIMIT &&
-    explicitCount === null;
+  // 客户明确指定数量 → 按数量随机推荐；没指定且结果不超过上限 → 全部发送；结果太多 → 随机推荐 3 个并引导查看更多
+  const complete = explicitCount === null && total <= MEDIA_TOTAL_LIMIT;
   let sendItems: any[] = [];
   if (freshItems.length > 0) {
     if (explicitCount !== null) {
-      sendItems = shuffle(top).slice(0, explicitCount);
+      sendItems = shuffle(freshItems.slice(0, MEDIA_TOTAL_LIMIT)).slice(
+        0,
+        explicitCount,
+      );
     } else if (complete) {
-      sendItems = top;
+      sendItems = freshItems.slice(0, MEDIA_TOTAL_LIMIT);
     } else {
-      sendItems = shuffle(top).slice(0, RECOMMEND_LIMIT);
+      sendItems = shuffle(freshItems.slice(0, ALBUM_PAGE_SIZE)).slice(
+        0,
+        RECOMMEND_LIMIT,
+      );
     }
   }
   return {
@@ -600,6 +603,7 @@ async function searchAlbums(
     alreadyShown,
     allowMedia: sendItems.length > 0,
     partial: total > 0 && !complete,
+    includeShown,
     requested,
     scope: usedScope,
     ...(fallback ? { fallback } : {}),
@@ -825,8 +829,7 @@ export async function chatWithAi(
           return {
             ok: false,
             needCity: true,
-            error:
-              '缺少城市：请先用一句话询问客户所在城市（可顺带说明还可补充年龄、身高、标签、数量等可选条件），拿到城市后再调用本工具；客户只给编号时可用 id 查询',
+            error: '缺少 city 且未提供 id，请先向客户询问想看的城市。',
           };
         }
         if (!searchStarted) {
@@ -839,6 +842,16 @@ export async function chatWithAi(
         }
         debug('工具 search_albums 参数: %j', args);
         const found = await searchAlbums(args, shownSet);
+        debug(
+          '工具 search_albums 结果: total=%d shown=%d alreadyShown=%d includeShown=%s requested=%j scope=%j fallback=%j',
+          found.total,
+          found.raw.length,
+          found.alreadyShown,
+          found.includeShown,
+          found.requested,
+          found.scope,
+          found.fallback,
+        );
         searched = true;
         mediaAllowed = found.allowMedia;
         lastItems = found.raw;
@@ -858,78 +871,54 @@ export async function chatWithAi(
             .filter(Boolean)
             .join('') || '全部地区';
         const fb = found.fallback;
-        let fallbackPrefix = '';
+
+        let fallbackInfo = '';
         if (fb) {
-          if (fb.reason === 'no_result') {
-            if (fb.removed === 'tag') {
-              fallbackPrefix = `${requestedLabel}在标签「${
-                found.requested.tag
-              }」下没有查到结果，已自动放宽标签${
-                fb.otherCity ? '并扩大到同省其他城市' : ''
-              }到 ${scopeLabel}`;
-            } else if (fb.otherCity) {
-              fallbackPrefix = `${requestedLabel}暂时没有查到结果，已自动扩大到同省其他有数据的城市（${scopeLabel}）`;
-            } else if (fb.removed === 'area') {
-              fallbackPrefix = `${requestedLabel}没有查到结果，已自动扩大到 ${scopeLabel}`;
-            } else {
-              fallbackPrefix = `${requestedLabel}没有查到结果，已自动扩大到 ${scopeLabel}`;
-            }
-          } else if (fb.removed === 'tag') {
-            fallbackPrefix = `${requestedLabel}在标签「${
+          if (fb.removed === 'tag') {
+            fallbackInfo = `；原条件 ${requestedLabel}（标签「${
               found.requested.tag
-            }」下查到的结果之前都已推荐过，已自动放宽标签${
-              fb.otherCity ? '并扩大到同省其他城市' : ''
-            }查找新的结果`;
+            }」）无结果，已放宽标签${
+              fb.otherCity ? '并扩大至同省其他城市' : ''
+            }到 ${scopeLabel}`;
           } else if (fb.otherCity) {
-            fallbackPrefix = `${requestedLabel}查到的结果之前都已推荐过，已自动改为推荐同省其他城市里新的结果（${scopeLabel}）`;
-          } else if (fb.removed === 'area') {
-            fallbackPrefix = `${requestedLabel}查到的结果之前都已推荐过，已自动扩大到 ${scopeLabel} 查找新的结果`;
+            fallbackInfo = `；原地区 ${requestedLabel} 暂无数据，已扩大至同省其他有数据的城市（${scopeLabel}）`;
           } else {
-            fallbackPrefix = `${requestedLabel}查到的结果之前都已推荐过，已自动扩大范围查找新的结果`;
+            fallbackInfo = `；原范围 ${requestedLabel} 无结果，已扩大至 ${scopeLabel}`;
           }
         }
+
         let note = '';
         if (found.total === 0) {
           const byRegion = Boolean(
             found.requested.city || found.requested.province,
           );
           note = byRegion
-            ? `没有找到匹配结果：请直接告知客户「目前AI客服查询不到${requestedLabel}的资料，请联系人工客服进行查询」，不要编造，也不要只建议换地区或只说没有`
-            : '没有找到匹配结果，请如实告知没有查到，建议换个城市/省、去掉标签限制，或点击下方【地区查询】按钮手动筛选';
+            ? `${requestedLabel} 暂无匹配数据（total=0）`
+            : '按当前条件未找到匹配结果（total=0）';
+        } else if (
+          found.includeShown &&
+          found.alreadyShown > 0 &&
+          found.raw.length > 0
+        ) {
+          note = `${scopeLabel} 共 ${found.total} 条，按客户要求包含已推卡片；本次重新发送 ${found.raw.length} 条（其中 ${found.alreadyShown} 条之前推过）${fallbackInfo}`;
         } else if (found.raw.length > 0) {
           const skipped = found.alreadyShown
-            ? `，另有 ${found.alreadyShown} 个之前推荐过已自动跳过`
+            ? `（另有 ${found.alreadyShown} 条之前推过已跳过）`
             : '';
-          const fallbackRule =
-            fb?.reason === 'no_result'
-              ? `${
-                  fb.removed !== 'tag'
-                    ? `先明确告知客户「目前AI客服查询不到${requestedLabel}的资料，请联系人工客服进行查询」，`
-                    : ''
-                }同时如实说明客户原范围（城市/区或该标签）暂时没有，再自然介绍返回的同省其他城市结果，绝对不要只说没有；`
-              : fb?.reason === 'all_shown'
-                ? '回复时先说明原范围之前已推荐过、没有更多新的，再自然介绍返回的其他范围新结果，不要重复旧卡片；'
-                : '';
-          note = `${
-            fallbackPrefix ? fallbackPrefix + '；' : ''
-          }系统随后会发送这 ${
-            found.raw.length
-          } 个新的推荐卡片${skipped}；你的回复会作为卡片后的总结消息，${fallbackRule}请自然说明范围（${scopeLabel}）共查到 total=${
-            found.total
-          }、上面新推荐了 shown=${
-            found.raw.length
-          } 个，并提示想看更多可点击下方【地区查询】按钮`;
+          note = `${scopeLabel} 共 ${found.total} 条，本次发送 ${found.raw.length} 条新卡片${skipped}${fallbackInfo}`;
         } else if (found.alreadyShown > 0) {
-          note = `共查到 total=${found.total} 条大圈信息（范围 ${scopeLabel}），其中 ${found.alreadyShown} 条之前已经给客户推荐过，本次没有新的卡片；不要重复推荐或复述已看过的卡片，请自然告诉客户这些之前已看过/推荐过、目前没有更多新的，建议换个城市、区或标签，或点击下方【地区查询】按钮查看更多`;
+          note = `${scopeLabel} 共 ${found.total} 条，但 ${found.alreadyShown} 条都已在之前推荐过，本次无新卡片${fallbackInfo}`;
         } else {
-          note = `共查到 total=${found.total} 条大圈信息，但本次没有发送推荐卡片；请自然说明共查到 ${found.total} 条，引导点击下方【地区查询】按钮查看更多`;
+          note = `${scopeLabel} 共 ${found.total} 条，本次未发送卡片${fallbackInfo}`;
         }
+
         return {
           ok: true,
           total: found.total,
           count: found.slim.length,
           shown: found.raw.length,
           alreadyShown: found.alreadyShown,
+          includeShown: found.includeShown,
           partial: found.partial,
           requested: {
             province: found.requested.province || undefined,

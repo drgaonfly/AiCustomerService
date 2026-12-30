@@ -33,6 +33,8 @@ function sanitizeForConsumer(item: any): any {
   if (!item || typeof item !== 'object') return item;
   const out: any = { ...item };
   delete out.accountId;
+  delete out.createTime;
+  delete out.updateTime;
   for (const field of PRIVATE_PRICE_FIELDS) delete out[field];
   return maskContactFields(out);
 }

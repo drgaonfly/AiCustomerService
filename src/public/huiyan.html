@@ -460,6 +460,7 @@ function uploadDate(it) {
 }
 
 function metaLine(it) {
+  if (!isOwner) return "";
   const up = it.createTime ? String(it.createTime).slice(0, 10) : "";
   const ed = it.updateTime ? String(it.updateTime).slice(0, 10) : "";
   const parts = [];
@@ -584,8 +585,10 @@ function infoHtml(it) {
   const tags = (Array.isArray(it.serviceTags) ? it.serviceTags : []).filter(Boolean).slice(0, 8);
   if (tags.length) rows.push(["标签", tags.map((s) => `<span class="chip">${esc(s)}</span>`).join("")]);
   if (Number(it.views) > 0) rows.push(["浏览", esc(String(it.views))]);
-  if (it.createTime) rows.push(["上传", esc(String(it.createTime).slice(0, 16).replace("T", " "))]);
-  if (it.updateTime) rows.push(["更新", esc(String(it.updateTime).slice(0, 16).replace("T", " "))]);
+  if (isOwner) {
+    if (it.createTime) rows.push(["上传", esc(String(it.createTime).slice(0, 16).replace("T", " "))]);
+    if (it.updateTime) rows.push(["更新", esc(String(it.updateTime).slice(0, 16).replace("T", " "))]);
+  }
   return rows.map(([k, v]) => `<div class="info-row"><div class="info-k">${k}</div><div class="info-v">${v}</div></div>`).join("");
 }
 

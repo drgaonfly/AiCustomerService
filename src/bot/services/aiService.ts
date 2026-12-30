@@ -279,7 +279,6 @@ function slimItem(it: any) {
     description: it.description
       ? String(it.description).slice(0, 80)
       : undefined,
-    createTime: it.createTime,
   };
 }
 

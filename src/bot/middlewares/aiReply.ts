@@ -100,9 +100,6 @@ function albumCaption(it: any): string {
     const id = String(it.id);
     lines.push(`编号 <code>${esc(/^T/i.test(id) ? id : `T${id}`)}</code>`);
   }
-  if (it.createTime) {
-    lines.push(`上传 ${esc(String(it.createTime).slice(0, 10))}`);
-  }
   return lines.join('\n').slice(0, 1024);
 }
 

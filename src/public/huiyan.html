@@ -184,6 +184,7 @@
   }
   .sheet-head .id-chip { flex: 0 0 auto; font-size: 12.5px; padding: 4px 10px; }
   .id-row { display: flex; margin-bottom: 10px; }
+  .card-tip { margin-top: -2px; color: #ecc98c; font-size: 12.5px; line-height: 1.5; }
   .card-foot { display: flex; gap: 8px; padding: 11px 12px 12px; }
   .btn {
     flex: 1; padding: 9px 0; border-radius: 10px; cursor: pointer; text-align: center;
@@ -565,7 +566,7 @@ function cardHtml(it, i) {
       ${it.description ? `<p class="desc">${esc(it.description)}</p>` : ""}
       ${metaLine(it) ? `<div class="ids">${metaLine(it)}</div>` : ""}
       ${idChipHtml(it)}
-      ${`<b>把编号发给客服安排此妹妹</b>`}
+      <div class="card-tip"><b>把编号发给客服安排此妹妹</b></div>
     </div>
     <div class="card-foot">
       <button type="button" class="btn" data-open="${i}">详情</button>

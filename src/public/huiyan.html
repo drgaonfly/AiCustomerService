@@ -185,6 +185,7 @@
   .sheet-id { margin-bottom: 8px; }
   .id-row { display: flex; margin-bottom: 10px; }
   .card-tip { margin-top: -2px; color: #ecc98c; font-size: 12.5px; line-height: 1.5; }
+  .sheet-tip { margin: 0 0 8px; }
   .card-foot { display: flex; gap: 8px; padding: 11px 12px 12px; }
   .btn {
     flex: 1; padding: 9px 0; border-radius: 10px; cursor: pointer; text-align: center;
@@ -352,7 +353,7 @@
       <div class="info" id="sheetInfo"></div>
       <div class="section" id="contactsSection" hidden>
         <button type="button" class="id-chip sheet-id" id="sheetIdChip" hidden></button>
-        <h3 class="sheet-h" id="contactsHeading">联系方式</h3>
+        <div class="card-tip sheet-tip">把编号发给客服安排此妹妹</div>
         <div id="sheetContacts"></div>
       </div>
       <div class="section" id="descSection" hidden>
@@ -596,7 +597,9 @@ function infoHtml(it) {
 
 function contactsHtml() {
   if (!supportUsername) return "";
-  return `<div class="contact"${supportUrl ? ` role="button" data-support-link` : ""}><span class="contact-label">客服</span><span class="contact-val">${esc(supportUsername)}</span>${supportUrl ? `<span class="contact-arrow">›</span>` : ""}</div>`;
+  const raw = String(supportUsername).trim();
+  const handle = raw.startsWith("@") ? raw : `@${raw}`;
+  return `<div class="contact"${supportUrl ? ` role="button" data-support-link` : ""}><span class="contact-val">【点击联系客服${esc(handle)}】</span></div>`;
 }
 
 function descHtml(it) {
@@ -646,7 +649,6 @@ function openSheet(i, toContact = false, startSlide = 0) {
   $("sheetInfo").innerHTML = infoHtml(it);
   const contacts = contactsHtml();
   $("sheetContacts").innerHTML = contacts;
-  $("contactsHeading").hidden = !contacts;
   $("contactsSection").hidden = !contacts && !hasId;
   const desc = descHtml(it);
   $("sheetDesc").innerHTML = desc;

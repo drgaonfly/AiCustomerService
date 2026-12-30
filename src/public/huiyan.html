@@ -182,7 +182,7 @@
     font-size: 11px; font-weight: 600; color: #f0d8ab;
     border-left: 1px solid rgba(233,184,114,.4); padding-left: 8px;
   }
-  .sheet-head .id-chip { flex: 0 0 auto; font-size: 12.5px; padding: 4px 10px; }
+  .sheet-id { margin-bottom: 8px; }
   .id-row { display: flex; margin-bottom: 10px; }
   .card-tip { margin-top: -2px; color: #ecc98c; font-size: 12.5px; line-height: 1.5; }
   .card-foot { display: flex; gap: 8px; padding: 11px 12px 12px; }
@@ -340,7 +340,6 @@
   <div class="sheet-panel" role="dialog" aria-modal="true">
     <div class="sheet-head">
       <h2 id="sheetTitle"></h2>
-      <button type="button" class="id-chip" id="sheetIdChip" hidden></button>
       <button type="button" class="icon-btn" data-close aria-label="关闭">✕</button>
     </div>
     <div class="sheet-scroll">
@@ -352,7 +351,8 @@
       </div>
       <div class="info" id="sheetInfo"></div>
       <div class="section" id="contactsSection" hidden>
-        <h3 class="sheet-h">联系方式</h3>
+        <button type="button" class="id-chip sheet-id" id="sheetIdChip" hidden></button>
+        <h3 class="sheet-h" id="contactsHeading">联系方式</h3>
         <div id="sheetContacts"></div>
       </div>
       <div class="section" id="descSection" hidden>
@@ -631,8 +631,9 @@ function openSheet(i, toContact = false, startSlide = 0) {
 
   $("sheetTitle").textContent = it.name ? String(it.name) : "详情";
   const recordId = it.id;
+  const hasId = recordId !== undefined && recordId !== null && recordId !== "";
   const chip = $("sheetIdChip");
-  if (recordId !== undefined && recordId !== null && recordId !== "") {
+  if (hasId) {
     const show = idText(recordId);
     chip.hidden = false;
     chip.dataset.copy = show;
@@ -645,7 +646,8 @@ function openSheet(i, toContact = false, startSlide = 0) {
   $("sheetInfo").innerHTML = infoHtml(it);
   const contacts = contactsHtml();
   $("sheetContacts").innerHTML = contacts;
-  $("contactsSection").hidden = !contacts;
+  $("contactsHeading").hidden = !contacts;
+  $("contactsSection").hidden = !contacts && !hasId;
   const desc = descHtml(it);
   $("sheetDesc").innerHTML = desc;
   $("descSection").hidden = !desc;

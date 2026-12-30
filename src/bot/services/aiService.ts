@@ -118,6 +118,7 @@ const DEFAULT_SYSTEM_RULES = [
   '- 普通查询至少需要知道城市。上文和当前消息都没提城市、且没给编号时，先轻松问一句想看哪个城市，顺便提一下也可以带上年龄、身高或类型偏好；客户只给了编号，就直接按编号查。',
   '- 结合上文理解省略：客户补充新城市或区时以最新的为准，只补充其他条件时沿用之前的城市，之前提过的标签、数量也一并带上。传 city 时尽量补上对应的 province。',
   '- 客户明确说了要几个就传 count，没说就不传，交给系统决定。',
+  '- 只有客户明确提到年龄或身高条件时才传 ageMin/ageMax/heightMin/heightMax；没提就不要传，也不要填 18/99/130/220 这类默认范围。',
   '',
   '【查询与回复方式】',
   '- 决定调用 search_albums 时，顺手先回一句自然的过渡语（比如正在帮忙查），别每次都用同一句话。',
@@ -207,25 +208,25 @@ const TOOLS = [
             type: 'integer',
             minimum: 18,
             maximum: 99,
-            description: '最小年龄',
+            description: '客户要求的最小年龄；客户没提年龄时不要传',
           },
           ageMax: {
             type: 'integer',
             minimum: 18,
             maximum: 99,
-            description: '最大年龄',
+            description: '客户要求的最大年龄；客户没提年龄时不要传',
           },
           heightMin: {
             type: 'integer',
             minimum: 130,
             maximum: 220,
-            description: '最小身高（cm）',
+            description: '客户要求的最小身高（cm）；客户没提身高时不要传',
           },
           heightMax: {
             type: 'integer',
             minimum: 130,
             maximum: 220,
-            description: '最大身高（cm）',
+            description: '客户要求的最大身高（cm）；客户没提身高时不要传',
           },
           includeShown: {
             type: 'boolean',
@@ -420,15 +421,25 @@ async function searchAlbums(
     area: String(args?.area ?? '').trim(),
     tag: String(args?.tag ?? '').trim(),
   };
+  const ageMinRaw = optionalInt(args?.ageMin);
+  const ageMaxRaw = optionalInt(args?.ageMax);
+  const heightMinRaw = optionalInt(args?.heightMin);
+  const heightMaxRaw = optionalInt(args?.heightMax);
+  const ageUnfiltered =
+    (ageMinRaw === undefined || ageMinRaw <= 18) &&
+    (ageMaxRaw === undefined || ageMaxRaw >= 99);
+  const heightUnfiltered =
+    (heightMinRaw === undefined || heightMinRaw <= 130) &&
+    (heightMaxRaw === undefined || heightMaxRaw >= 220);
   const filter: ItemFilter = {
     id: normalizeAlbumId(args?.id),
     name: String(args?.name ?? '')
       .trim()
       .toLowerCase(),
-    ageMin: optionalInt(args?.ageMin),
-    ageMax: optionalInt(args?.ageMax),
-    heightMin: optionalInt(args?.heightMin),
-    heightMax: optionalInt(args?.heightMax),
+    ...(ageUnfiltered ? {} : { ageMin: ageMinRaw, ageMax: ageMaxRaw }),
+    ...(heightUnfiltered
+      ? {}
+      : { heightMin: heightMinRaw, heightMax: heightMaxRaw }),
   };
   const applyFilter = (items: any[]): any[] =>
     items.filter((it) => matchesItemFilter(it, filter));

@@ -558,13 +558,14 @@ function cardHtml(it, i) {
     </button>
     ${strip ? `<div class="media-strip">${strip}</div>` : ""}
     <div class="card-body">
-      ${idChipHtml(it)}
       ${mainPriceText(it) ? `<div class="price">${esc(mainPriceText(it))}</div>` : ""}
       ${specs.length ? `<div class="chips">${specs.map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : ""}
       ${loc ? `<div class="loc">${esc(loc)}</div>` : ""}
       ${tags.length ? `<div class="chips">${tags.map((s) => `<span class="chip gold">${esc(s)}</span>`).join("")}</div>` : ""}
       ${it.description ? `<p class="desc">${esc(it.description)}</p>` : ""}
       ${metaLine(it) ? `<div class="ids">${metaLine(it)}</div>` : ""}
+      ${idChipHtml(it)}
+      ${`<b>把编号发给客服安排此妹妹</b>`}
     </div>
     <div class="card-foot">
       <button type="button" class="btn" data-open="${i}">详情</button>

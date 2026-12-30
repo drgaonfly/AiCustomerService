@@ -599,7 +599,7 @@ function contactsHtml() {
   if (!supportUsername) return "";
   const raw = String(supportUsername).trim();
   const handle = raw.startsWith("@") ? raw : `@${raw}`;
-  return `<div class="contact"${supportUrl ? ` role="button" data-support-link` : ""}><span class="contact-val">【点击联系客服${esc(handle)}】</span></div>`;
+  return `<div class="contact"${supportUrl ? ` role="button" data-support-link` : ""}><span class="contact-val">点击联系客服 ${esc(handle)}</span></div>`;
 }
 
 function descHtml(it) {

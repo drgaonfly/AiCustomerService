@@ -324,7 +324,7 @@
       <input id="city" class="ctl" type="text" placeholder="城市 / 区县（可选）" />
       <button id="search" class="btn-gold" type="button">查询</button>
     </div>
-    <div class="filters id-row">
+    <div class="filters id-row" id="idSearchRow" hidden>
       <input id="idSearch" class="ctl" type="text" autocomplete="off" placeholder="编号搜索（可选，如 T11937）" aria-label="编号" />
     </div>
   </div>
@@ -749,6 +749,7 @@ async function detectOwner() {
     $("ownerEditBtn").hidden = false;
     $("ownerChatBtn").hidden = false;
     $("ownerKnowledgeBtn").hidden = false;
+    $("idSearchRow").hidden = false;
   } catch {}
 }
 

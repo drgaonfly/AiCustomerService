@@ -122,7 +122,7 @@ const DEFAULT_SYSTEM_RULES = [
   '',
   '【查询与回复方式】',
   '- 决定调用 search_albums 时，顺手先回一句自然的过渡语（比如正在帮忙查），别每次都用同一句话。',
-  '- 有结果时，系统会在你的文字前面发出推荐卡片，卡片里已带照片、视频和简介。你只需要简短收个尾：交代一下总共查到多少、这次新推了几个（之前推过的不算），没看够的话引导点下方【地区查询】去小程序里看。不要在文字里把卡片信息再抄一遍。',
+  '- 有结果时，系统会在你的文字前面发出推荐卡片，卡片里已带照片、视频和简介。你只需要简短收个尾：交代一下总共查到多少、这次新推了几个（之前推过的不算）；结尾自然带上「还想看更多，可以跟我说再来一批,换一批或者再来几个等字眼，或者点击下方【地区查询】查看」。不要在文字里把卡片信息再抄一遍。',
   '- 如果工具放宽了标签或跨到同省其他城市（fallback），直接如实说原条件暂时没有，再自然带出这次给的替代推荐；如果确实查不到该地区的资料，就坦白说目前查不到该地区，引导联系人工客服。',
   '- 默认跳过本会话已经推过的卡片。如果该范围都推过了且客户没提要看旧的，就如实说明，问问要不要把之前的再发一遍，或者换个条件/点【地区查询】；客户说旧的也行时，把 includeShown 设为 true 重查。',
 ].join('\n');
@@ -911,12 +911,12 @@ export async function chatWithAi(
           found.alreadyShown > 0 &&
           found.raw.length > 0
         ) {
-          note = `${scopeLabel} 共 ${found.total} 条，按客户要求包含已推卡片；本次重新发送 ${found.raw.length} 条（其中 ${found.alreadyShown} 条之前推过）${fallbackInfo}`;
+          note = `${scopeLabel} 共 ${found.total} 条，按客户要求包含已推卡片；本次重新发送 ${found.raw.length} 条（其中 ${found.alreadyShown} 条之前推过）${fallbackInfo}；结尾自然提示：还想看更多，可以跟我说再来一批，或者点击下方【地区查询】查看`;
         } else if (found.raw.length > 0) {
           const skipped = found.alreadyShown
             ? `（另有 ${found.alreadyShown} 条之前推过已跳过）`
             : '';
-          note = `${scopeLabel} 共 ${found.total} 条，本次发送 ${found.raw.length} 条新卡片${skipped}${fallbackInfo}`;
+          note = `${scopeLabel} 共 ${found.total} 条，本次发送 ${found.raw.length} 条新卡片${skipped}${fallbackInfo}；结尾自然提示：还想看更多，可以跟我说再来一批，或者点击下方【地区查询】查看`;
         } else if (found.alreadyShown > 0) {
           note = `${scopeLabel} 共 ${found.total} 条，但 ${found.alreadyShown} 条都已在之前推荐过，本次无新卡片${fallbackInfo}`;
         } else {

@@ -6,7 +6,8 @@ let citiesByProvinceByTag = {};
 let analyticsBySource = {};
 let analyticsPriceTag = "all";
 let analyticsSource = "all";
-let analyticsSelectedProvince = "";
+const ALL_REGION = "全国";
+let analyticsSelectedProvince = ALL_REGION;
 let analyticsRequestSeq = 0;
 
 function fmtRatio(ratio) {
@@ -194,26 +195,54 @@ function renderProvinceList() {
         String(r.province || "").toLowerCase().includes(keyword),
       )
     : rows;
-  if (!filtered.length) {
+  const showAll = !keyword || ALL_REGION.toLowerCase().includes(keyword);
+  if (!filtered.length && !showAll) {
     el.innerHTML = `<div class="empty">未找到匹配省份</div>`;
     return;
   }
   const max = Math.max(...rows.map((r) => Number(r.count) || 0), 1);
   const logMax = Math.log1p(max);
-  el.innerHTML = filtered
-    .map((r) => {
-      const name = String(r.province || "未知");
-      const count = Number(r.count) || 0;
-      const t = logMax > 0 ? Math.log1p(count) / logMax : 0;
-      const bg = heatRgb(t);
-      const color = t > 0.82 ? "#241a08" : "#e8edf4";
-      const active = name === analyticsSelectedProvince ? " active" : "";
-      return `<button type="button" class="province-heat${active}" data-province="${esc(name)}" style="background:${bg};color:${color}" title="${esc(name)}：${count} albums">
+  const total = rows.reduce((sum, r) => sum + (Number(r.count) || 0), 0);
+  const allHtml = showAll
+    ? `<button type="button" class="province-heat nationwide${analyticsSelectedProvince === ALL_REGION ? " active" : ""}" data-province="${ALL_REGION}" title="${ALL_REGION}：${total} albums">
+        <span class="province-heat-name">${ALL_REGION}</span>
+        <span class="province-heat-val">${total}</span>
+      </button>`
+    : "";
+  el.innerHTML =
+    allHtml +
+    filtered
+      .map((r) => {
+        const name = String(r.province || "未知");
+        const count = Number(r.count) || 0;
+        const t = logMax > 0 ? Math.log1p(count) / logMax : 0;
+        const bg = heatRgb(t);
+        const color = t > 0.82 ? "#241a08" : "#e8edf4";
+        const active = name === analyticsSelectedProvince ? " active" : "";
+        return `<button type="button" class="province-heat${active}" data-province="${esc(name)}" style="background:${bg};color:${color}" title="${esc(name)}：${count} albums">
         <span class="province-heat-name">${esc(name)}</span>
         <span class="province-heat-val">${count}</span>
       </button>`;
-    })
-    .join("");
+      })
+      .join("");
+}
+
+function cityRowsForProvince(cityMap, province) {
+  if (province !== ALL_REGION) {
+    return Array.isArray(cityMap[province]) ? cityMap[province] : [];
+  }
+  const totals = new Map();
+  for (const list of Object.values(cityMap)) {
+    if (!Array.isArray(list)) continue;
+    for (const r of list) {
+      const name = String(r.city || "未知");
+      totals.set(name, (totals.get(name) || 0) + (Number(r.count) || 0));
+    }
+  }
+  return [...totals.entries()]
+    .filter(([, count]) => count > 0)
+    .map(([city, count]) => ({ city, count }))
+    .sort((a, b) => b.count - a.count);
 }
 
 function renderCityList() {
@@ -223,7 +252,7 @@ function renderCityList() {
   const province = analyticsSelectedProvince;
   title.textContent = province ? `${province} · 城市` : "城市";
   const cityMap = currentCitiesByProvince();
-  const rows = Array.isArray(cityMap[province]) ? cityMap[province] : [];
+  const rows = cityRowsForProvince(cityMap, province);
   meta.textContent = rows.length ? `${rows.length} 个城市` : "";
   if (!province) {
     el.innerHTML = `<div class="empty">请选择左侧省份</div>`;
@@ -250,8 +279,11 @@ function renderCityList() {
 
 function renderRegionDistribution() {
   const rows = currentProvinceRows();
-  if (!rows.some((r) => r.province === analyticsSelectedProvince)) {
-    analyticsSelectedProvince = rows[0]?.province || "";
+  if (
+    analyticsSelectedProvince !== ALL_REGION &&
+    !rows.some((r) => r.province === analyticsSelectedProvince)
+  ) {
+    analyticsSelectedProvince = ALL_REGION;
   }
   renderProvinceList();
   renderCityList();

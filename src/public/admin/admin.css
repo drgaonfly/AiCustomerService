@@ -269,6 +269,7 @@
   .province-heat { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line); font-weight: 600; transition: filter .15s; }
   .province-heat:hover { filter: brightness(1.08); }
   .province-heat.active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(233,184,114,.35) inset; }
+  .province-heat.nationwide { background: linear-gradient(90deg, rgba(201,149,71,.38), rgba(233,184,114,.16)); color: var(--text); border-color: rgba(233,184,114,.55); }
   .province-heat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .province-heat-val { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-size: 13px; opacity: .9; }
   .city-heat-list { display: flex; flex-direction: column; gap: 6px; max-height: 584px; overflow: auto; }

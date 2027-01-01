@@ -3,7 +3,9 @@ let provinceRows = [];
 let provinceRowsByTag = {};
 let citiesByProvince = {};
 let citiesByProvinceByTag = {};
+let analyticsBySource = {};
 let analyticsPriceTag = "all";
+let analyticsSource = "all";
 let analyticsSelectedProvince = "";
 let analyticsRequestSeq = 0;
 
@@ -14,21 +16,32 @@ function fmtRatio(ratio) {
   return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
 }
 
-function renderAnalyticsPriceTags(items) {
+function tagCountOf(list, priceTag) {
+  const hit = (Array.isArray(list) ? list : []).find(
+    (r) => Number(r.priceTag) === Number(priceTag),
+  );
+  return Number(hit?.count) || 0;
+}
+
+function renderAnalyticsPriceTags(items, sources) {
   const list = Array.isArray(items) ? items : [];
   if (!list.length) {
     $("analyticsPriceTags").innerHTML = `<div class="empty">暂无分类数据</div>`;
     return;
   }
+  const scraperTags = sources?.scraper?.priceTags || [];
+  const localTags = sources?.local?.priceTags || [];
   const max = Math.max(...list.map((r) => Number(r.count) || 0), 1);
   $("analyticsPriceTags").innerHTML = list
     .map((r) => {
       const count = Number(r.count) || 0;
       const width = Math.max(2, Math.round((count / max) * 100));
+      const scraperCount = tagCountOf(scraperTags, r.priceTag);
+      const localCount = tagCountOf(localTags, r.priceTag);
       return `<div class="analytics-tag-row">
         <div class="tag-name">${esc(r.label || r.priceTag)}</div>
         <div class="dist-bar"><i style="width:${width}%"></i></div>
-        <div class="tag-val"><b>${count}</b>${esc(fmtRatio(r.ratio))}</div>
+        <div class="tag-val"><b>${count}</b>${esc(fmtRatio(r.ratio))}<span class="tag-split">爬虫 ${scraperCount} · 本地导入 ${localCount}</span></div>
       </div>`;
     })
     .join("");
@@ -120,15 +133,36 @@ function renderAnalyticsRuns(runs) {
     .join("");
 }
 
+function currentSourceData() {
+  if (analyticsSource === "all") {
+    return {
+      provinces: provinceRows,
+      provincesByTag: provinceRowsByTag,
+      citiesByProvince,
+      citiesByProvinceByTag,
+    };
+  }
+  return (
+    analyticsBySource?.[analyticsSource] || {
+      provinces: [],
+      provincesByTag: {},
+      citiesByProvince: {},
+      citiesByProvinceByTag: {},
+    }
+  );
+}
+
 function currentProvinceRows() {
-  if (analyticsPriceTag === "all") return provinceRows;
-  const rows = provinceRowsByTag?.[analyticsPriceTag];
+  const data = currentSourceData();
+  if (analyticsPriceTag === "all") return data.provinces || [];
+  const rows = data.provincesByTag?.[analyticsPriceTag];
   return Array.isArray(rows) ? rows : [];
 }
 
 function currentCitiesByProvince() {
-  if (analyticsPriceTag === "all") return citiesByProvince || {};
-  return citiesByProvinceByTag?.[analyticsPriceTag] || {};
+  const data = currentSourceData();
+  if (analyticsPriceTag === "all") return data.citiesByProvince || {};
+  return data.citiesByProvinceByTag?.[analyticsPriceTag] || {};
 }
 
 function heatRgb(t) {
@@ -223,23 +257,139 @@ function renderRegionDistribution() {
   renderCityList();
 }
 
+function localRunRegionsText(run) {
+  return (Array.isArray(run?.regions) ? run.regions : [])
+    .map((x) => {
+      const name = String(x.city || x.province || "未知地区").trim();
+      const count = Number(x.count) || 0;
+      if (x.beforeDedupe !== undefined && x.beforeDedupe !== null) {
+        return `${name} 去重前 ${Number(x.beforeDedupe) || 0} / 去重后 ${count}`;
+      }
+      return `${name} ${count} 条`;
+    })
+    .join("、");
+}
+
+function localRunStatus(status) {
+  return status === "success"
+    ? { label: "成功", cls: "on" }
+    : { label: "失败", cls: "off" };
+}
+
+function localRunTagLabel(priceTag) {
+  return priceTag === 1 ? "中圈" : priceTag === 2 ? "大圈" : "";
+}
+
+function renderAnalyticsLocalLatest(run) {
+  const box = $("analyticsLocalLatest");
+  if (!box) return;
+  if (!run) {
+    box.innerHTML = `<div class="empty">暂无导入记录</div>`;
+    return;
+  }
+  const status = localRunStatus(run.status);
+  const noteCount = Number(run.noteCount) || 0;
+  const mediaDone = Number(run.mediaDone) || 0;
+  const mediaTotal = Number(run.mediaTotal) || 0;
+  const mediaFailed = Number(run.mediaFailed) || 0;
+  const tagLabel = localRunTagLabel(run.priceTag);
+  const windowLabel =
+    Number(run.windowMinutes) > 0 ? `最近 ${run.windowMinutes} 分钟` : "";
+  const regionsText = localRunRegionsText(run);
+  box.innerHTML = `<div class="change-cards">
+    <div class="change-card add">
+      <div class="k">导入成功</div>
+      <div class="v">${noteCount}</div>
+      <div class="r">${esc(tagLabel || "本地导入")}</div>
+    </div>
+    <div class="change-card upd">
+      <div class="k">媒体成功</div>
+      <div class="v">${mediaDone}</div>
+      <div class="r">共 ${mediaTotal} 个媒体</div>
+    </div>
+    <div class="change-card${mediaFailed ? " del" : ""}">
+      <div class="k">媒体失败</div>
+      <div class="v">${mediaFailed}</div>
+      <div class="r">${mediaFailed ? "需检查失败媒体" : "无失败"}</div>
+    </div>
+    <div class="change-card">
+      <div class="k">耗时</div>
+      <div class="v" style="font-size:15px">${esc(fmtDuration(run.durationMs))}</div>
+      <div class="r">${esc(fmtDateTime(run.startedAt))}</div>
+    </div>
+  </div>
+  ${regionsText ? `<div class="hint" style="margin-top:8px;line-height:1.6">地区：${esc(regionsText)}</div>` : ""}
+  <div class="hint" style="margin-top:8px;line-height:1.6">
+    最近导入：${esc(fmtDateTime(run.finishedAt || run.startedAt))} ·
+    <span class="status ${status.cls}"><span class="dot"></span>${esc(status.label)}</span>
+    · 账号 ${esc(run.account || run.file || "-")}${tagLabel ? ` · ${esc(tagLabel)}` : ""}${windowLabel ? ` · ${esc(windowLabel)}` : ""}
+  </div>
+  ${run.error ? `<div class="now warn" style="margin-top:8px">导入失败：${esc(run.error)}</div>` : ""}`;
+}
+
+function renderAnalyticsLocalRuns(runs) {
+  const list = Array.isArray(runs) ? runs : [];
+  const box = $("analyticsLocalRuns");
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">暂无导入记录</div>`;
+    return;
+  }
+  box.innerHTML = list
+    .map((r) => {
+      const status = localRunStatus(r.status);
+      const regionsText = localRunRegionsText(r);
+      const tagLabel = localRunTagLabel(r.priceTag);
+      const subParts = [
+        `账号 ${r.account || r.file || "-"}`,
+        tagLabel,
+        regionsText ? `地区 ${regionsText}` : "",
+        `导入 ${Number(r.noteCount) || 0} 条`,
+        `媒体 ${Number(r.mediaDone) || 0} / ${Number(r.mediaTotal) || 0}`,
+        Number(r.mediaFailed) ? `媒体失败 ${r.mediaFailed}` : "",
+        `耗时 ${fmtDuration(r.durationMs)}`,
+      ].filter(Boolean);
+      return `<div class="run-item">
+        <div class="run-main">
+          <div class="run-title">
+            <span class="status ${status.cls}"><span class="dot"></span>${esc(status.label)}</span>
+            <span>${esc(fmtDateTime(r.finishedAt || r.startedAt))}</span>
+          </div>
+          <div class="run-sub">${esc(subParts.join(" · "))}</div>
+          ${r.error ? `<div class="run-error">${esc(r.error)}</div>` : ""}
+        </div>
+        <div class="run-right">${esc(Number(r.noteCount) || 0)} 条</div>
+      </div>`;
+    })
+    .join("");
+}
+
 function renderAnalytics(data) {
   const ov = data.overview || {};
+  const sources = ov.sources || {};
+  const scraperOv = sources.scraper || {};
+  const localOv = sources.local || {};
   $("analyticsSummary").innerHTML = [
     `<span class="stat">总数据量<b>${ov.total ?? 0}</b></span>`,
+    `<span class="stat">爬虫数据<b>${scraperOv.total ?? 0}</b></span>`,
+    `<span class="stat">本地导入<b>${localOv.total ?? 0}</b></span>`,
     `<span class="stat">覆盖省份<b>${ov.provinceCount ?? 0}</b></span>`,
     `<span class="stat">覆盖城市<b>${ov.cityCount ?? 0}</b></span>`,
-    `<span class="stat">最近同步<b>${esc(ov.lastSyncedAt ? fmtDateTime(ov.lastSyncedAt) : "暂无")}</b></span>`,
+    `<span class="stat">最近爬虫同步<b>${esc(ov.lastSyncedAt ? fmtDateTime(ov.lastSyncedAt) : "暂无")}</b></span>`,
+    `<span class="stat">最近本地导入<b>${esc(localOv.lastSyncedAt ? fmtDateTime(localOv.lastSyncedAt) : "暂无")}</b></span>`,
   ].join("");
   $("analyticsUpdatedAt").textContent = `刷新于 ${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
-  renderAnalyticsPriceTags(ov.priceTags || []);
+  renderAnalyticsPriceTags(ov.priceTags || [], sources);
   renderAnalyticsLatest(data.latestRun || null);
+  renderAnalyticsLocalLatest(data.latestLocalRun || null);
   provinceRows = Array.isArray(data.provinces) ? data.provinces : [];
   provinceRowsByTag = data.provincesByTag || {};
   citiesByProvince = data.citiesByProvince || {};
   citiesByProvinceByTag = data.citiesByProvinceByTag || {};
+  analyticsBySource = data.bySource || {};
   renderRegionDistribution();
   renderAnalyticsRuns(data.recentRuns || []);
+  renderAnalyticsLocalRuns(data.recentLocalRuns || []);
 }
 
 async function loadAnalytics() {
@@ -264,6 +414,17 @@ $("analyticsPriceTagFilter").addEventListener("click", (e) => {
   if (tag === analyticsPriceTag) return;
   analyticsPriceTag = tag;
   $("analyticsPriceTagFilter").querySelectorAll("button[data-tag]").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
+  renderRegionDistribution();
+});
+$("analyticsSourceFilter").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-source]");
+  if (!btn) return;
+  const source = btn.dataset.source || "all";
+  if (source === analyticsSource) return;
+  analyticsSource = source;
+  $("analyticsSourceFilter").querySelectorAll("button[data-source]").forEach((b) => {
     b.classList.toggle("active", b === btn);
   });
   renderRegionDistribution();

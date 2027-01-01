@@ -1,8 +1,16 @@
 import HuiyanAlbum from '../models/huiyanAlbum';
 import HuiyanSyncRun from '../models/huiyanSyncRun';
+import HuiyanLocalImportRun from '../models/huiyanLocalImportRun';
 import { HUIYAN_PRICE_TAG_OPTIONS } from '../models/huiyanSyncSetting';
 import { CHINA_PROVINCE_CITIES } from '../constants/chinaRegions';
 import { runView } from './huiyanSyncService';
+
+type SourceKey = 'scraper' | 'local';
+const SOURCE_KEYS: SourceKey[] = ['scraper', 'local'];
+
+function sourceKey(local: any): SourceKey {
+  return local === true ? 'local' : 'scraper';
+}
 
 function ratioOf(count: number, total: number) {
   return total > 0 ? count / total : 0;
@@ -161,31 +169,78 @@ function withChangeRatios(run: any) {
   };
 }
 
+function mergeCountMaps<K>(...maps: Map<K, number>[]) {
+  const out = new Map<K, number>();
+  for (const map of maps) {
+    for (const [key, value] of map) {
+      out.set(key, (out.get(key) || 0) + value);
+    }
+  }
+  return out;
+}
+
+function countCoveredProvinces(
+  rows: Array<{ province: string; count: number }>,
+) {
+  return rows.filter((p) => p.count > 0 && p.province !== '未知').length;
+}
+
+function countDistinctCities(rows: any[]) {
+  const set = new Set<string>();
+  for (const row of rows) {
+    const city = String(row?._id?.city || '').trim();
+    if (city) set.add(city);
+  }
+  return set.size;
+}
+
+function buildPriceTags(countMap: Map<number, number>, total: number) {
+  return HUIYAN_PRICE_TAG_OPTIONS.map((opt) => {
+    const count = countMap.get(opt.value) || 0;
+    return {
+      priceTag: opt.value,
+      label: opt.label,
+      count,
+      ratio: ratioOf(count, total),
+    };
+  });
+}
+
+function localImportRunOut(run: any) {
+  return {
+    id: String(run?._id || ''),
+    account: run?.account || '',
+    file: run?.file || '',
+    status: run?.status,
+    priceTag: run?.priceTag,
+    windowMinutes: run?.windowMinutes,
+    noteCount: run?.noteCount,
+    mediaDone: run?.mediaDone,
+    mediaTotal: run?.mediaTotal,
+    mediaFailed: run?.mediaFailed,
+    regions: run?.regions || [],
+    startedAt: run?.startedAt,
+    finishedAt: run?.finishedAt,
+    durationMs: run?.durationMs,
+    error: run?.error,
+  };
+}
+
 export async function getHuiyanAnalytics() {
   const [
-    total,
     priceTagAgg,
     provinceAgg,
     provinceByTagAgg,
     cityAgg,
     cityByTagAgg,
-    cityDistinct,
+    latestAlbumAgg,
     runDocs,
-    latestAlbum,
+    localRunDocs,
   ] = await Promise.all([
-    HuiyanAlbum.countDocuments({}),
     HuiyanAlbum.aggregate([
-      { $group: { _id: '$priceTag', count: { $sum: 1 } } },
-    ]),
-    HuiyanAlbum.aggregate([
-      { $group: { _id: '$province', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-    ]),
-    HuiyanAlbum.aggregate([
-      { $match: { priceTag: { $in: [1, 2] } } },
       {
         $group: {
-          _id: { priceTag: '$priceTag', province: '$province' },
+          _id: { local: '$isLocal', priceTag: '$priceTag' },
           count: { $sum: 1 },
         },
       },
@@ -193,7 +248,7 @@ export async function getHuiyanAnalytics() {
     HuiyanAlbum.aggregate([
       {
         $group: {
-          _id: { province: '$province', city: '$city' },
+          _id: { local: '$isLocal', province: '$province' },
           count: { $sum: 1 },
         },
       },
@@ -204,6 +259,29 @@ export async function getHuiyanAnalytics() {
       {
         $group: {
           _id: {
+            local: '$isLocal',
+            priceTag: '$priceTag',
+            province: '$province',
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    HuiyanAlbum.aggregate([
+      {
+        $group: {
+          _id: { local: '$isLocal', province: '$province', city: '$city' },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { count: -1 } },
+    ]),
+    HuiyanAlbum.aggregate([
+      { $match: { priceTag: { $in: [1, 2] } } },
+      {
+        $group: {
+          _id: {
+            local: '$isLocal',
             priceTag: '$priceTag',
             province: '$province',
             city: '$city',
@@ -212,61 +290,149 @@ export async function getHuiyanAnalytics() {
         },
       },
     ]),
-    HuiyanAlbum.distinct('city'),
+    HuiyanAlbum.aggregate([
+      {
+        $group: {
+          _id: { local: '$isLocal' },
+          lastSyncedAt: { $max: '$syncedAt' },
+        },
+      },
+    ]),
     HuiyanSyncRun.find({}).sort({ startedAt: -1 }).limit(20).lean(),
-    HuiyanAlbum.findOne({}).sort({ syncedAt: -1 }).select('syncedAt').lean(),
+    HuiyanLocalImportRun.find({}).sort({ startedAt: -1 }).limit(20).lean(),
   ]);
 
-  const priceTagCountMap = new Map<number, number>();
+  const tagCountBySource: Record<SourceKey, Map<number, number>> = {
+    scraper: new Map(),
+    local: new Map(),
+  };
+  const totalBySource: Record<SourceKey, number> = { scraper: 0, local: 0 };
   for (const row of priceTagAgg as any[]) {
-    priceTagCountMap.set(Number(row._id), Number(row.count) || 0);
+    const source = sourceKey(row?._id?.local);
+    const count = Number(row?.count) || 0;
+    const tag = Number(row?._id?.priceTag);
+    totalBySource[source] += count;
+    const map = tagCountBySource[source];
+    map.set(tag, (map.get(tag) || 0) + count);
   }
-  const priceTags = HUIYAN_PRICE_TAG_OPTIONS.map((opt) => {
-    const count = priceTagCountMap.get(opt.value) || 0;
-    return {
-      priceTag: opt.value,
-      label: opt.label,
-      count,
-      ratio: ratioOf(count, total),
-    };
-  });
+  const total = totalBySource.scraper + totalBySource.local;
 
-  const provinceCounts = new Map<string, number>();
+  const provinceCountsBySource: Record<SourceKey, Map<string, number>> = {
+    scraper: new Map(),
+    local: new Map(),
+  };
   for (const row of provinceAgg as any[]) {
-    const province = normalizeRegionName(row._id);
-    provinceCounts.set(province, Number(row.count) || 0);
+    const source = sourceKey(row?._id?.local);
+    const province = normalizeRegionName(row?._id?.province);
+    const map = provinceCountsBySource[source];
+    map.set(province, (map.get(province) || 0) + (Number(row?.count) || 0));
   }
-  const provinces = buildProvinceRows(provinceCounts, total);
 
-  const tagTotals = new Map<number, number>();
-  const tagProvinceCounts = new Map<number, Map<string, number>>();
+  const tagProvinceCountsBySource: Record<
+    SourceKey,
+    Record<number, Map<string, number>>
+  > = {
+    scraper: { 1: new Map(), 2: new Map() },
+    local: { 1: new Map(), 2: new Map() },
+  };
   for (const row of provinceByTagAgg as any[]) {
     const tag = Number(row?._id?.priceTag);
     if (tag !== 1 && tag !== 2) continue;
-    const count = Number(row.count) || 0;
+    const source = sourceKey(row?._id?.local);
     const province = String(row?._id?.province || '').trim() || '未知';
-    tagTotals.set(tag, (tagTotals.get(tag) || 0) + count);
-    if (!tagProvinceCounts.has(tag)) tagProvinceCounts.set(tag, new Map());
-    const map = tagProvinceCounts.get(tag)!;
-    map.set(province, (map.get(province) || 0) + count);
-  }
-  const provincesByTag: Record<string, any[]> = {};
-  for (const tag of [2, 1]) {
-    const tagTotal = tagTotals.get(tag) || 0;
-    const map = tagProvinceCounts.get(tag) || new Map();
-    provincesByTag[String(tag)] = buildProvinceRows(map, tagTotal);
+    const map = tagProvinceCountsBySource[source][tag];
+    map.set(province, (map.get(province) || 0) + (Number(row?.count) || 0));
   }
 
-  const citiesByProvince = buildCitiesMap(cityAgg as any[]);
+  const cityRowsBySource: Record<SourceKey, any[]> = { scraper: [], local: [] };
+  for (const row of cityAgg as any[]) {
+    cityRowsBySource[sourceKey(row?._id?.local)].push(row);
+  }
+  const tagCityRowsBySource: Record<SourceKey, Record<number, any[]>> = {
+    scraper: { 1: [], 2: [] },
+    local: { 1: [], 2: [] },
+  };
+  for (const row of cityByTagAgg as any[]) {
+    const tag = Number(row?._id?.priceTag);
+    if (tag !== 1 && tag !== 2) continue;
+    tagCityRowsBySource[sourceKey(row?._id?.local)][tag].push(row);
+  }
+
+  const lastSyncedBySource: Record<SourceKey, Date | null> = {
+    scraper: null,
+    local: null,
+  };
+  for (const row of latestAlbumAgg as any[]) {
+    const source = sourceKey(row?._id?.local);
+    lastSyncedBySource[source] = row?.lastSyncedAt || null;
+  }
+
+  const provinces = buildProvinceRows(
+    mergeCountMaps(
+      provinceCountsBySource.scraper,
+      provinceCountsBySource.local,
+    ),
+    total,
+  );
+  const combinedTagCounts = mergeCountMaps(
+    tagCountBySource.scraper,
+    tagCountBySource.local,
+  );
+  const provincesByTag: Record<string, any[]> = {};
   const citiesByProvinceByTag: Record<
     string,
     Record<string, Array<{ city: string; count: number }>>
   > = {};
   for (const tag of [2, 1]) {
-    const tagRows = (cityByTagAgg as any[]).filter(
-      (row) => Number(row?._id?.priceTag) === tag,
+    provincesByTag[String(tag)] = buildProvinceRows(
+      mergeCountMaps(
+        tagProvinceCountsBySource.scraper[tag],
+        tagProvinceCountsBySource.local[tag],
+      ),
+      combinedTagCounts.get(tag) || 0,
     );
-    citiesByProvinceByTag[String(tag)] = buildCitiesMap(tagRows);
+    citiesByProvinceByTag[String(tag)] = buildCitiesMap([
+      ...tagCityRowsBySource.scraper[tag],
+      ...tagCityRowsBySource.local[tag],
+    ]);
+  }
+  const citiesByProvince = buildCitiesMap(cityAgg as any[]);
+
+  const bySource: Record<SourceKey, any> = {} as Record<SourceKey, any>;
+  const overviewSources: Record<SourceKey, any> = {} as Record<SourceKey, any>;
+  for (const source of SOURCE_KEYS) {
+    const sourceTotal = totalBySource[source];
+    const sourceProvinces = buildProvinceRows(
+      provinceCountsBySource[source],
+      sourceTotal,
+    );
+    const sourceProvincesByTag: Record<string, any[]> = {};
+    const sourceCitiesByProvinceByTag: Record<
+      string,
+      Record<string, Array<{ city: string; count: number }>>
+    > = {};
+    for (const tag of [2, 1]) {
+      sourceProvincesByTag[String(tag)] = buildProvinceRows(
+        tagProvinceCountsBySource[source][tag],
+        tagCountBySource[source].get(tag) || 0,
+      );
+      sourceCitiesByProvinceByTag[String(tag)] = buildCitiesMap(
+        tagCityRowsBySource[source][tag],
+      );
+    }
+    bySource[source] = {
+      provinces: sourceProvinces,
+      provincesByTag: sourceProvincesByTag,
+      citiesByProvince: buildCitiesMap(cityRowsBySource[source]),
+      citiesByProvinceByTag: sourceCitiesByProvinceByTag,
+    };
+    overviewSources[source] = {
+      total: sourceTotal,
+      provinceCount: countCoveredProvinces(sourceProvinces),
+      cityCount: countDistinctCities(cityRowsBySource[source]),
+      lastSyncedAt: lastSyncedBySource[source],
+      priceTags: buildPriceTags(tagCountBySource[source], sourceTotal),
+    };
   }
 
   const recentRuns = (runDocs as any[]).map(withChangeRatios);
@@ -274,23 +440,43 @@ export async function getHuiyanAnalytics() {
     recentRuns.find((r) => r.status === 'success' || r.status === 'stopped') ||
     recentRuns[0] ||
     null;
+  const recentLocalRuns = (localRunDocs as any[]).map(localImportRunOut);
+  const latestLocalRun = recentLocalRuns[0] || null;
+  const localLastImportAt =
+    latestLocalRun?.finishedAt || latestLocalRun?.startedAt || null;
+  if (localLastImportAt) {
+    const albumTime = overviewSources.local.lastSyncedAt
+      ? new Date(overviewSources.local.lastSyncedAt).getTime()
+      : 0;
+    const runTime = new Date(localLastImportAt).getTime();
+    if (runTime > albumTime) {
+      overviewSources.local.lastSyncedAt = new Date(runTime);
+    }
+  }
+  const latestTimes = SOURCE_KEYS.map((s) => overviewSources[s].lastSyncedAt)
+    .filter(Boolean)
+    .map((d: Date) => new Date(d).getTime());
+  const lastSyncedAt = latestTimes.length
+    ? new Date(Math.max(...latestTimes))
+    : null;
 
   return {
     overview: {
       total,
-      provinceCount: provinces.filter(
-        (p) => p.count > 0 && p.province !== '未知',
-      ).length,
-      cityCount: (cityDistinct as any[]).filter((v) => String(v || '').trim())
-        .length,
-      lastSyncedAt: (latestAlbum as any)?.syncedAt || null,
-      priceTags,
+      provinceCount: countCoveredProvinces(provinces),
+      cityCount: countDistinctCities(cityAgg as any[]),
+      lastSyncedAt,
+      priceTags: buildPriceTags(combinedTagCounts, total),
+      sources: overviewSources,
     },
     latestRun,
     recentRuns,
+    latestLocalRun,
+    recentLocalRuns,
     provinces,
     provincesByTag,
     citiesByProvince,
     citiesByProvinceByTag,
+    bySource,
   };
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AI 客服管理</title>
-<link rel="stylesheet" href="/admin/admin.css?v=20261229-2" />
+<link rel="stylesheet" href="/admin/admin.css?v=20270101-1" />
 </head>
 <body>
 <div class="wrap">
@@ -336,15 +336,31 @@
 
     <section class="card">
       <h2>最近同步变化</h2>
-      <div id="analyticsLatest"><div class="empty">加载中…</div></div>
+      <div class="analytics-cols">
+        <div class="analytics-col">
+          <div class="analytics-col-title">爬虫同步</div>
+          <div id="analyticsLatest"><div class="empty">加载中…</div></div>
+        </div>
+        <div class="analytics-col">
+          <div class="analytics-col-title">本地导入</div>
+          <div id="analyticsLocalLatest"><div class="empty">加载中…</div></div>
+        </div>
+      </div>
     </section>
 
     <section class="card">
       <h2>地区分布
-        <span class="analytics-filter" id="analyticsPriceTagFilter" role="tablist" aria-label="分类">
-          <button type="button" class="active" data-tag="all">全部</button>
-          <button type="button" data-tag="2">大圈</button>
-          <button type="button" data-tag="1">中圈</button>
+        <span class="analytics-filters">
+          <span class="analytics-filter" id="analyticsSourceFilter" role="tablist" aria-label="来源">
+            <button type="button" class="active" data-source="all">全部来源</button>
+            <button type="button" data-source="scraper">爬虫</button>
+            <button type="button" data-source="local">本地导入</button>
+          </span>
+          <span class="analytics-filter" id="analyticsPriceTagFilter" role="tablist" aria-label="分类">
+            <button type="button" class="active" data-tag="all">全部</button>
+            <button type="button" data-tag="2">大圈</button>
+            <button type="button" data-tag="1">中圈</button>
+          </span>
         </span>
       </h2>
       <div class="region-layout">
@@ -368,7 +384,16 @@
 
     <section class="card">
       <h2>最近同步记录</h2>
-      <div class="run-list" id="analyticsRuns"><div class="empty">加载中…</div></div>
+      <div class="analytics-cols">
+        <div class="analytics-col">
+          <div class="analytics-col-title">爬虫同步</div>
+          <div class="run-list" id="analyticsRuns"><div class="empty">加载中…</div></div>
+        </div>
+        <div class="analytics-col">
+          <div class="analytics-col-title">本地导入</div>
+          <div class="run-list" id="analyticsLocalRuns"><div class="empty">加载中…</div></div>
+        </div>
+      </div>
     </section>
   </div>
   </main>
@@ -483,7 +508,7 @@ function fmtTime(iso) {
 <script src="/admin/sync.js?v=20261229-1"></script>
 <script src="/admin/media-compress.js?v=20261230-1"></script>
 <script src="/admin/messages.js?v=20261218-4"></script>
-<script src="/admin/analytics.js?v=20261227-1"></script>
+<script src="/admin/analytics.js?v=20270101-1"></script>
 <script src="/admin/lookup.js?v=20261229-2"></script>
 <script src="/admin/local-import.js?v=20261229-21"></script>
 <script src="/admin/admin.js?v=20261229-1"></script></body>
